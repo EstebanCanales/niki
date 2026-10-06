@@ -6,6 +6,7 @@ import gsap from "gsap";
 import { useEffect, useRef } from "react";
 import LineWaves from "@/components/LineWaves";
 import ScrollBox from "@/components/ScrollBox";
+import { NikiOrb } from "@/components/landing/niki-orb";
 
 const links = ["About", "Changelog", "Customers", "Pricing", "Blog", "Overview"];
 
@@ -122,10 +123,15 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              <div className="hidden w-64 border border-white/10 bg-white/[0.04] p-5 backdrop-blur-sm lg:block">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">
-                  Ahora
-                </p>
+              <div className="hidden w-64 rounded-2xl border border-white/10 bg-white/[0.04] p-5 shadow-[0_18px_60px_rgba(0,0,0,0.22)] backdrop-blur-sm lg:block">
+                <div className="flex items-center justify-between gap-4">
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">
+                    Ahora
+                  </p>
+                  <span className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-black/25">
+                    <NikiOrb className="block" size={20} speed={0.75} state="weaving" />
+                  </span>
+                </div>
                 <p className="mt-4 text-sm leading-6 text-white/75">
                   Preparando el resumen del proyecto y tus próximos pasos.
                 </p>

@@ -23,6 +23,12 @@ vi.mock("@/components/LineWaves", () => ({
   default: () => <div aria-hidden="true" />,
 }));
 
+vi.mock("@/components/landing/niki-orb", () => ({
+  NikiOrb: ({ state }: { state: string }) => (
+    <div aria-label="Orb de contexto" data-state={state} data-testid="context-orb" role="img" />
+  ),
+}));
+
 beforeEach(() => {
   vi.stubGlobal(
     "matchMedia",
@@ -52,5 +58,6 @@ describe("LandingPage", () => {
     expect(spacer).toHaveClass("h-16", "sm:h-20");
     expect(hero.nextElementSibling).toBe(spacer);
     expect(spacer.nextElementSibling).toBe(scrollSection);
+    expect(screen.getByTestId("context-orb")).toHaveAttribute("data-state", "weaving");
   });
 });

@@ -20,6 +20,11 @@ export function ProductDemo() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_50%_28%,rgba(255,255,255,0.11),transparent_25%),linear-gradient(145deg,#111_0%,#070707_70%)]"
       />
+      <div
+        aria-hidden="true"
+        className="absolute left-1/2 top-3 h-1.5 w-14 -translate-x-1/2 rounded-full border border-white/8 bg-black/70 shadow-[0_3px_14px_rgba(0,0,0,0.7)]"
+        data-notch
+      />
 
       <div className="flex items-center justify-between gap-4">
         <p className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.2em] text-white/45">

@@ -42,7 +42,7 @@ struct NikiMessageContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if blocks.isEmpty, message.role == .assistant, message.content.isEmpty {
-                NikiThinkingOrbView(state: .composing, size: 28, accentHex: "#7bdcff", speed: 1.1)
+                NikiOrbView(state: .composing, accentHex: "#7bdcff", size: 28, speed: 1.1)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 8)
             } else {

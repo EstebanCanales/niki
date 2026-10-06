@@ -945,10 +945,10 @@ private struct VoiceOrb: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            NikiThinkingOrbView(
+            NikiOrbView(
                 state: isNiki ? .composing : .listening,
-                size: 120,
                 accentHex: isNiki ? "#70c9ff" : "#7dffb2",
+                size: 120,
                 speed: 0.82 + Double(min(1, max(0, level))) * 1.35
             )
 

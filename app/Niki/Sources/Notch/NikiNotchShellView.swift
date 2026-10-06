@@ -113,14 +113,18 @@ struct NikiNotchShellView: View {
                         RoundedRectangle(cornerRadius: 30, style: .continuous)
                             .fill(Color.white.opacity(0.03))
                             .frame(width: 340, height: 340)
-                        NikiOrbHero()
-                            .frame(width: 280, height: 280)
+                        NikiOrbView(
+                            state: .breathing,
+                            accentHex: "#70c9ff",
+                            size: 280,
+                            speed: 0.72
+                        )
                     }
 
                     VStack(alignment: .leading, spacing: 14) {
                         shellInfoCard(
-                            title: "Canvas Orb",
-                            body: "Ambient background identity for the native shell."
+                            title: "Thinking Orb",
+                            body: "One semantic presence shared by shell, chat, and notch."
                         )
                         shellInfoCard(
                             title: "Dock",
@@ -339,80 +343,15 @@ private struct NikiCanvasBackdrop: View {
                 endRadius: 760
             )
 
-            NikiOrbHero()
-                .frame(width: 620, height: 620)
+            NikiOrbView(
+                state: .breathing,
+                accentHex: "#70c9ff",
+                size: 620,
+                speed: 0.42
+            )
                 .blur(radius: 18)
                 .opacity(0.46)
                 .offset(x: -220, y: -40)
-        }
-    }
-}
-
-private struct NikiOrbHero: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate * 0.65
-
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Color(red: 0.35, green: 0.62, blue: 1.0).opacity(0.34),
-                                Color(red: 0.05, green: 0.09, blue: 0.16).opacity(0.0)
-                            ],
-                            center: .center,
-                            startRadius: 6,
-                            endRadius: 180
-                        )
-                    )
-                    .blur(radius: 20)
-
-                Canvas { context, size in
-                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                    let base = min(size.width, size.height) * 0.24
-
-                    let pointCount = 240
-                    for i in 0..<pointCount {
-                        let p = Double(i) / Double(pointCount)
-                        let a = p * .pi * 2
-                        let rose = 0.58 + 0.16 * sin(4 * a + t * 1.8) + 0.1 * cos(7 * a - t * 1.2)
-                        let swirl = sin(3 * a + t * 1.35)
-                        let x = center.x + CGFloat(cos(a + t * 0.42) * base * rose)
-                        let y = center.y + CGFloat(sin(a * 1.18 - t * 0.37) * base * rose * 0.88 + swirl * 5.5)
-                        let dotSize = 1.7 + 1.9 * max(0, sin(a * 6 - t * 2.4))
-                        let rect = CGRect(x: x, y: y, width: dotSize, height: dotSize)
-                        context.fill(
-                            Path(ellipseIn: rect),
-                            with: .color(
-                                Color(red: 0.62, green: 0.82, blue: 1.0)
-                                    .opacity(0.36 + 0.44 * max(0, sin(a * 5 + t * 1.8)))
-                            )
-                        )
-                    }
-
-                    var contour = Path()
-                    let contourSteps = 180
-                    for step in 0...contourSteps {
-                        let p = Double(step) / Double(contourSteps)
-                        let a = p * .pi * 2
-                        let radius = base * (
-                            0.72
-                            + 0.09 * sin(5 * a + t * 1.25)
-                            + 0.07 * cos(8 * a - t * 0.9)
-                        )
-                        let x = center.x + CGFloat(cos(a + t * 0.24) * radius)
-                        let y = center.y + CGFloat(sin(a - t * 0.21) * radius * 0.9)
-                        if step == 0 {
-                            contour.move(to: CGPoint(x: x, y: y))
-                        } else {
-                            contour.addLine(to: CGPoint(x: x, y: y))
-                        }
-                    }
-                    context.stroke(contour, with: .color(Color.white.opacity(0.14)), lineWidth: 1.05)
-                }
-            }
-            .padding(22)
         }
     }
 }

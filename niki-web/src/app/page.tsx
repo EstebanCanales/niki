@@ -123,13 +123,16 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              <div className="hidden w-64 rounded-2xl border border-white/10 bg-white/[0.04] p-5 shadow-[0_18px_60px_rgba(0,0,0,0.22)] backdrop-blur-sm lg:block">
-                <div className="flex items-center justify-between gap-4">
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">
-                    Ahora
-                  </p>
-                  <span className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-black/25">
-                    <NikiOrb className="block" size={20} speed={0.75} state="weaving" />
+              <div className="hidden w-72 rounded-2xl border border-white/10 bg-white/[0.04] p-5 shadow-[0_18px_60px_rgba(0,0,0,0.22)] backdrop-blur-sm lg:block">
+                <div className="flex items-start justify-between gap-5">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">
+                      Ahora
+                    </p>
+                    <p className="mt-2 text-xs text-white/48">Integrando contexto</p>
+                  </div>
+                  <span className="grid h-20 w-20 shrink-0 place-items-center rounded-full border border-white/10 bg-black/25 shadow-[0_0_42px_rgba(255,255,255,0.06)]">
+                    <NikiOrb className="block" size={64} speed={0.75} state="weaving" />
                   </span>
                 </div>
                 <p className="mt-4 text-sm leading-6 text-white/75">

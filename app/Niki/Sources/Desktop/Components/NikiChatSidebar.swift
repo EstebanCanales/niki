@@ -171,7 +171,7 @@ struct NikiChatSidebar: View {
     }
 
     private var emptyThread: some View {
-        NikiThinkingOrbView(state: .breathing, size: 34, accentHex: appModel.orbAccentHex, speed: 1.15)
+        NikiOrbView(state: .breathing, accentHex: appModel.orbAccentHex, size: 34, speed: 1.15)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .padding(.top, 90)
     }

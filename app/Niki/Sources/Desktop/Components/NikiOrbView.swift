@@ -5,7 +5,6 @@ import SwiftUI
 struct NikiThinkingOrbView: View {
     let state: NikiThinkingOrbState
     let size: CGFloat
-    let accentHex: String
     var speed: Double = 1
     var paused: Bool = false
     /// Nivel de audio en vivo (0...1) — micrófono del usuario o reproducción de TTS de Niki.
@@ -84,7 +83,7 @@ struct NikiThinkingOrbView: View {
                         rendered = NikiOrbMath.blend(frame(for: from), rendered, raw, center: center)
                     }
                 }
-                draw(frame: rendered, context: &context, size: canvasSize, side: side, live: live)
+                draw(frame: rendered, context: &context, size: canvasSize, side: side)
             }
             .accessibilityLabel(state.label)
         }
@@ -114,12 +113,10 @@ struct NikiThinkingOrbView: View {
         }
     }
 
-    /// Dibuja el frame ya proyectado. Conserva la luminancia del original (el campo
-    /// `white` es tinta: 0 = brillante) y la tiñe con el acento de Niki.
-    private func draw(frame: NikiOrbFrame, context: inout GraphicsContext, size: CGSize, side: CGFloat, live: Double) {
-        let accent = Color(hex: accentHex)
-        let res = accent.resolve(in: EnvironmentValues())
-        let ar = Double(res.red), ag = Double(res.green), ab = Double(res.blue)
+    /// Dibuja el frame ya proyectado en tinta monocromática, igual que el sistema
+    /// Thinking Orbs original. El acento de Niki vive fuera del dibujo y nunca altera
+    /// la profundidad relativa de líneas o puntos.
+    private func draw(frame: NikiOrbFrame, context: inout GraphicsContext, size: CGSize, side: CGFloat) {
         // El builder proyecta en un lienzo de lado `side`; centramos si el canvas no es cuadrado.
         let dx = (size.width - side) / 2
         let dy = (size.height - side) / 2
@@ -130,9 +127,7 @@ struct NikiThinkingOrbView: View {
             path.move(to: CGPoint(x: line.x1 + dx, y: line.y1 + dy))
             path.addLine(to: CGPoint(x: line.x2 + dx, y: line.y2 + dy))
             context.stroke(path,
-                           with: .color(Color(red: b * (0.55 + 0.45 * ar),
-                                              green: b * (0.55 + 0.45 * ag),
-                                              blue: b * (0.55 + 0.45 * ab)).opacity(line.a)),
+                           with: .color(Color(white: b).opacity(line.a)),
                            lineWidth: line.w)
         }
 
@@ -140,9 +135,7 @@ struct NikiThinkingOrbView: View {
         for dot in frame.dots {
             let b = 1 - min(1, max(0, dot.white))
             let cx = dot.x + dx, cy = dot.y + dy
-            let color = Color(red: min(1, b * (0.55 + 0.45 * ar) + 0.12 * b * b),
-                              green: min(1, b * (0.62 + 0.38 * ag) + 0.14 * b * b),
-                              blue: min(1, b * (0.70 + 0.30 * ab) + 0.18 * b * b))
+            let color = Color(white: min(1, b + 0.14 * b * b))
             // Halo suave en los puntos más brillantes — da el glow del original.
             if b > 0.62 {
                 let g = dot.r * 3.0
@@ -157,19 +150,45 @@ struct NikiThinkingOrbView: View {
 
 }
 
-/// Compatibility wrapper used by the shell and existing surfaces.
+/// Shared surface wrapper. The geometry stays monochrome; the product accent is a
+/// deliberately quiet halo outside the renderer so every state remains legible.
 struct NikiOrbView: View {
     let state: NikiThinkingOrbState
     let accentHex: String
     var size: CGFloat = 840
+    var speed: Double = 1
+    var paused: Bool = false
     var liveLevel: Double = 0
+    var calm: Bool = false
 
     var body: some View {
-        NikiThinkingOrbView(
-            state: state,
-            size: size,
-            accentHex: accentHex,
-            liveLevel: liveLevel
-        )
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            Color(hex: accentHex).opacity(0.14),
+                            Color(hex: accentHex).opacity(0.04),
+                            Color.clear
+                        ],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: size * 0.52
+                    )
+                )
+                .frame(width: size * 1.04, height: size * 1.04)
+                .blur(radius: max(1.5, size * 0.025))
+                .accessibilityHidden(true)
+
+            NikiThinkingOrbView(
+                state: state,
+                size: size,
+                speed: speed,
+                paused: paused,
+                liveLevel: liveLevel,
+                calm: calm
+            )
+        }
+        .frame(width: size, height: size)
     }
 }

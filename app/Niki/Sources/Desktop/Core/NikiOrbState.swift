@@ -60,12 +60,6 @@ enum NikiThinkingOrbState: String, CaseIterable, Codable, Equatable {
         }
     }
 
-    /// Adaptador temporal para superficies que todavía reciben el estado heredado.
-    /// Task 2 conecta esas superficies a `NikiAppModel.orbState` directamente.
-    static func from(agentState: NikiAgentVisualState) -> Self {
-        compatibilityState(for: agentState) ?? .breathing
-    }
-
     /// Clasifica eventos de Hermes por su trabajo observable.
     ///
     /// El orden es parte del contrato: `tool.search.started` debe ser búsqueda antes
@@ -104,4 +98,3 @@ enum NikiThinkingOrbState: String, CaseIterable, Codable, Equatable {
         needles.contains { value.contains($0) }
     }
 }
-

@@ -637,10 +637,10 @@ private struct OrbPanel: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(Color.white.opacity(0.012))
 
-            NikiThinkingOrbView(
+            NikiOrbView(
                 state: appModel.orbState,
-                size: size,
                 accentHex: appModel.orbAccentHex,
+                size: size,
                 speed: calm ? (appModel.speaking ? 0.6 : 0.46) : (appModel.speaking ? 1.2 : 1),
                 liveLevel: Double(appModel.audioLevel),
                 calm: calm

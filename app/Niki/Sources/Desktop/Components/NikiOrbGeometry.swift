@@ -209,15 +209,20 @@ struct NikiOrbOptions {
 }
 
 enum NikiOrbConfig {
-    /// Solo usamos dos figuras: el **anillo** como forma en reposo (y durante la
-    /// llamada, donde vibra con la voz) y el **rubik** mientras Niki está procesando.
-    /// El resto de geometrías del set original quedan implementadas pero sin usar.
+    /// Correspondencia uno a uno con la tabla de estados oficial de Thinking Orbs.
+    /// Cada verbo debe leerse distinto de un vistazo; colapsarlos en un par de figuras
+    /// destruye precisamente la información que este sistema visual aporta.
     static func kind(for state: NikiThinkingOrbState) -> NikiOrbGeometryKind {
         switch state {
-        case .solving, .working, .searching, .weaving:
-            return .rubik          // pensando / trabajando
-        default:
-            return .ring           // reposo, escuchando y hablando
+        case .working: return .orbits
+        case .searching: return .globe
+        case .solving: return .rubik
+        case .listening: return .wave
+        case .connecting: return .web
+        case .weaving: return .braid
+        case .composing: return .ribbon
+        case .breathing: return .ring
+        case .shaping: return .morph
         }
     }
 

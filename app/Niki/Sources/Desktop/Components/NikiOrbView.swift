@@ -1,49 +1,5 @@
 import SwiftUI
 
-/// Native SwiftUI interpretation of the nine semantic states from
-/// thinking-orbs. The web project uses a 2D canvas; this keeps the same
-/// semantic vocabulary and tuned motion while staying native to the macOS
-/// shell and notch.
-/// Reference: https://github.com/Jakubantalik/thinking-orbs
-enum NikiThinkingOrbState: String, CaseIterable {
-    case working
-    case searching
-    case solving
-    case listening
-    case connecting
-    case weaving
-    case composing
-    case breathing
-    case shaping
-
-    var label: String {
-        switch self {
-        case .working: return "Trabajando"
-        case .searching: return "Buscando"
-        case .solving: return "Resolviendo"
-        case .listening: return "Escuchando"
-        case .connecting: return "Conectando"
-        case .weaving: return "Integrando"
-        case .composing: return "Hablando"
-        case .breathing: return "En espera"
-        case .shaping: return "Listo"
-        }
-    }
-
-    static func from(agentState: NikiAgentVisualState) -> Self {
-        switch agentState {
-        case .idle: return .breathing
-        case .listening: return .listening
-        case .thinking: return .solving
-        case .acting: return .working
-        case .speaking: return .composing
-        case .success: return .shaping
-        case .warning: return .connecting
-        case .error: return .searching
-        }
-    }
-}
-
 /// Reusable native renderer. `size` accepts any value so it can serve the
 /// hero orb, inline message indicator, notch and voice panel.
 struct NikiThinkingOrbView: View {

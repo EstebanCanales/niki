@@ -11,6 +11,36 @@ export type RuntimeConnectionState =
   | "ready"
   | "degraded";
 
+export type RuntimeOrbState =
+  | "working"
+  | "searching"
+  | "solving"
+  | "listening"
+  | "connecting"
+  | "weaving"
+  | "composing"
+  | "breathing"
+  | "shaping";
+
+export function orbStateForConnection(state: RuntimeConnectionState): RuntimeOrbState {
+  return state === "ready" ? "breathing" : "connecting";
+}
+
+export function orbStateForRuntimeEvent(eventType: string): RuntimeOrbState | null {
+  const event = eventType.toLowerCase();
+  const has = (...needles: string[]) => needles.some((needle) => event.includes(needle));
+
+  if (has("error", "failed", "failure", "cancelled", "canceled")) return null;
+  if (has("search", "lookup", "retriev", "browser", "browse", "web.", "web_")) return "searching";
+  if (has("memory", "context", "merge", "compact", "recall", "synthesi")) return "weaving";
+  if (has("tool", "action", "execute", "command", "computer")) return "working";
+  if (has("response", "delta", "token", "speech", "tts", "message.partial")) return "composing";
+  if (has("completed", "finished", "success", "done")) return "shaping";
+  if (has("queued", "started", "planning", "reasoning", "solving")) return "solving";
+  if (has("connect", "pairing", "syncing")) return "connecting";
+  return null;
+}
+
 export type RuntimePatch = {
   connection?: {
     state: RuntimeConnectionState;
@@ -20,7 +50,8 @@ export type RuntimePatch = {
     runtimeVersion: string;
   };
   agent?: {
-    state: "idle" | "listening" | "thinking" | "acting" | "speaking" | "success" | "warning" | "error";
+    state?: "idle" | "listening" | "thinking" | "acting" | "speaking" | "success" | "warning" | "error";
+    orbState?: RuntimeOrbState;
     model: string;
     channel: string;
     currentTask: string;
@@ -198,6 +229,7 @@ export function buildInitialRuntimeEvents(input: {
         },
         agent: {
           state: input.status.state === "ready" ? "idle" : input.status.state === "degraded" ? "warning" : "error",
+          orbState: orbStateForConnection(input.status.state),
           model: input.status.resolvedModel,
           channel: "Niki app -> Hermes",
           currentTask: input.status.state === "ready" ? "Ready for realtime requests" : "Runtime unavailable",

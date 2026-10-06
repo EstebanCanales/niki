@@ -62,6 +62,8 @@ import {
   buildSurfaceEvent,
   normalizeHermesApprovalEvent,
   normalizeHermesDiagnosticsEvent,
+  orbStateForConnection,
+  orbStateForRuntimeEvent,
   type RuntimeApprovalRequest,
   type RuntimeConnectionState,
   type RuntimePatch,
@@ -865,7 +867,14 @@ export class RuntimeService implements OnModuleDestroy {
 
     try {
       this.broadcastPatch({
-        agent: { state: "thinking", model: "voz", channel: "Niki app -> voz", currentTask: "Respondiendo", summary: input.slice(0, 180) },
+        agent: {
+          state: "thinking",
+          orbState: "solving",
+          model: "voz",
+          channel: "Niki app -> voz",
+          currentTask: "Respondiendo",
+          summary: input.slice(0, 180),
+        },
       });
 
       for await (const delta of this.voiceRuntime.stream(input, history)) {
@@ -886,7 +895,16 @@ export class RuntimeService implements OnModuleDestroy {
       // pasa si el turno no se confirmó como suyo — un turno ajeno no deja rastro, ni en
       // el contexto ni en el dataset.
       if (!puedeEscribir) {
-        this.broadcastPatch({ agent: { state: "idle", model: "voz", channel: "Niki app -> voz", currentTask: "", summary: full.slice(0, 180) } });
+        this.broadcastPatch({
+          agent: {
+            state: "idle",
+            orbState: "shaping",
+            model: "voz",
+            channel: "Niki app -> voz",
+            currentTask: "",
+            summary: full.slice(0, 180),
+          },
+        });
         return true;
       }
 
@@ -905,7 +923,16 @@ export class RuntimeService implements OnModuleDestroy {
         model: "voz",
         latencyMs: Date.now() - empezo,
       });
-      this.broadcastPatch({ agent: { state: "idle", model: "voz", channel: "Niki app -> voz", currentTask: "", summary: full.slice(0, 180) } });
+      this.broadcastPatch({
+        agent: {
+          state: "idle",
+          orbState: "shaping",
+          model: "voz",
+          channel: "Niki app -> voz",
+          currentTask: "",
+          summary: full.slice(0, 180),
+        },
+      });
       // A la consola. La conversación hablada no pasa por el runtime, así que sin esto es
       // justo la parte que más se usa y la única que no se puede depurar.
       this.broadcastEvent(
@@ -1154,6 +1181,7 @@ export class RuntimeService implements OnModuleDestroy {
     this.broadcastPatch({
       agent: {
         state: "thinking",
+        orbState: "solving",
         model: runtimeConfig.model,
         channel: "Niki app -> Hermes",
         currentTask: "Creating run",
@@ -1280,6 +1308,7 @@ export class RuntimeService implements OnModuleDestroy {
         const label = summarizeEventType(eventType);
         const progress = this.progressMarkerForEvent(eventType);
         const nextState = this.agentStateForEvent(eventType);
+        const nextOrbState = orbStateForRuntimeEvent(eventType);
         const approvalEvent = normalizeHermesApprovalEvent(eventType, parsed.data);
         const diagnosticsEvent = normalizeHermesDiagnosticsEvent(eventType, parsed.data);
 
@@ -1295,10 +1324,11 @@ export class RuntimeService implements OnModuleDestroy {
           this.broadcast(diagnosticsEvent);
         }
 
-        if (nextState) {
+        if (nextState || nextOrbState) {
           this.broadcastPatch({
             agent: {
-              state: nextState,
+              state: nextState ?? undefined,
+              orbState: nextOrbState ?? undefined,
               model: runtimeConfig.model,
               channel: "Niki app -> Hermes",
               currentTask: label,
@@ -1344,6 +1374,7 @@ export class RuntimeService implements OnModuleDestroy {
           this.broadcastPatch({
             agent: {
               state: "speaking",
+              orbState: "composing",
               model: runtimeConfig.model,
               channel: "Niki app -> Hermes",
               currentTask: "Streaming response",
@@ -1383,6 +1414,7 @@ export class RuntimeService implements OnModuleDestroy {
       this.broadcastPatch({
         agent: {
           state: "success",
+          orbState: "shaping",
           model: runtimeConfig.model,
           channel: "Niki app -> Hermes",
           currentTask: "Completed",
@@ -1966,6 +1998,7 @@ export class RuntimeService implements OnModuleDestroy {
       },
       agent: {
         state: status.state === "ready" ? "idle" : status.state === "degraded" ? "warning" : "error",
+        orbState: orbStateForConnection(status.state),
         model: status.resolvedModel,
         channel: "Niki app -> Hermes",
         currentTask: status.state === "ready" ? "Ready for realtime requests" : "Runtime unavailable",

@@ -19,7 +19,7 @@ struct NikiShellView: View {
                     .padding(.bottom, 86)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             } else {
-                NikiOrbView(state: appModel.agentState, accentHex: appModel.orbAccentHex, size: 840)
+                NikiOrbView(state: appModel.orbState, accentHex: appModel.orbAccentHex, size: 840)
                     .offset(y: -6)
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
@@ -51,7 +51,7 @@ struct NikiShellView: View {
                 HStack(spacing: 10) {
                     Spacer()
                     if orbDocked {
-                        NikiOrbView(state: appModel.agentState, accentHex: appModel.orbAccentHex, size: 64)
+                        NikiOrbView(state: appModel.orbState, accentHex: appModel.orbAccentHex, size: 64)
                             .transition(.scale.combined(with: .opacity))
                     }
                     NikiDockView(

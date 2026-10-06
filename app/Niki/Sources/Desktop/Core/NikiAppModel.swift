@@ -62,7 +62,15 @@ final class NikiAppModel: NSObject, ObservableObject, AVAudioRecorderDelegate, @
     @Published var runtimeConnected = false
     @Published var runtimeSummary: String = "Ready."
     @Published var runtimeModelResolved: String = ""
-    @Published var agentState: NikiAgentVisualState = .idle
+    @Published var orbState: NikiThinkingOrbState = .breathing
+    @Published var agentState: NikiAgentVisualState = .idle {
+        didSet {
+            guard let compatible = NikiThinkingOrbState.compatibilityState(for: agentState) else {
+                return
+            }
+            orbState = compatible
+        }
+    }
     @Published var operatorCapabilities = NikiOperatorCapabilities(modules: [:], capabilities: [:])
     @Published var pendingApprovals: [NikiRuntimeApprovalRequest] = []
     @Published var latestApprovalResolution: NikiRuntimeApprovalResolution?
@@ -677,14 +685,19 @@ final class NikiAppModel: NSObject, ObservableObject, AVAudioRecorderDelegate, @
 
     func saveBackendConfigAndContinue() async {
         checkingConnection = true
+        orbState = .connecting
         setupError = ""
         do {
             let health = try await client.healthz()
             runtimeSummary = health.status
+            orbState = .breathing
             persistConfig()
             bootStage = .login
         } catch {
             setupError = error.localizedDescription
+            // El error se explica con texto; el movimiento sigue diciendo qué intenta
+            // hacer Niki: conectar con el servicio configurado.
+            orbState = .connecting
         }
         checkingConnection = false
     }
@@ -1089,6 +1102,7 @@ final class NikiAppModel: NSObject, ObservableObject, AVAudioRecorderDelegate, @
     }
 
     func refreshRuntimeStatus() async {
+        orbState = .connecting
         do {
             let status = try await client.runtimeStatus()
             runtimeConnected = status.state == "ready"
@@ -1097,11 +1111,15 @@ final class NikiAppModel: NSObject, ObservableObject, AVAudioRecorderDelegate, @
             runtimeAPIURL = status.apiServerUrl
             runtimeModel = status.resolvedModel
             agentState = runtimeConnected ? .idle : .warning
+            if !runtimeConnected {
+                orbState = .connecting
+            }
             pendingApprovals = status.approvals?.pending ?? []
         } catch {
             runtimeConnected = false
             runtimeSummary = error.localizedDescription
             agentState = .error
+            orbState = .connecting
         }
     }
 
@@ -1334,6 +1352,17 @@ final class NikiAppModel: NSObject, ObservableObject, AVAudioRecorderDelegate, @
     /// muestra, pero no se le avisa a nadie — no es un error que le importe al usuario.
     func cargarContexto() async {
         let sesion = activeSessionID
+        guard !sesion.isEmpty else { return }
+        let previousOrbState = orbState
+        orbState = .weaving
+        defer {
+            // Si otro evento llegó durante la consulta, ese evento es más reciente y no
+            // se pisa. Si seguimos integrando, volvemos al estado operativo vigente.
+            if orbState == .weaving {
+                orbState = NikiThinkingOrbState.compatibilityState(for: agentState)
+                    ?? previousOrbState
+            }
+        }
         guard let medido = try? await client.agentContexto(sessionID: sesion) else { return }
         // La sesión pudo cambiar mientras se medía; pisar el indicador con el número de
         // otra conversación sería peor que no tenerlo.
@@ -1562,6 +1591,10 @@ final class NikiAppModel: NSObject, ObservableObject, AVAudioRecorderDelegate, @
                     if let state = agent.state {
                         self.agentState = state
                     }
+                    if let orbState = agent.orbState {
+                        // La fase explícita gana al fallback heredado que se aplicó arriba.
+                        self.orbState = orbState
+                    }
                     if let summary = agent.summary, !summary.isEmpty {
                         self.runtimeSummary = summary
                     }
@@ -1619,6 +1652,10 @@ final class NikiAppModel: NSObject, ObservableObject, AVAudioRecorderDelegate, @
                 // Es cada llamada a herramienta, cada error del runtime, cada turno.
                 if let data = envelope.event {
                     self.registrarEnConsola(NikiConsoleEntry(from: data))
+                    if let eventType = data.type,
+                       let eventState = NikiThinkingOrbState.runtimeEventState(for: eventType) {
+                        self.orbState = eventState
+                    }
                 }
             case "diagnostics":
                 if let data = envelope.diagnostic {

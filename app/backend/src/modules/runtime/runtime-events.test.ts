@@ -10,6 +10,8 @@ import {
   buildSessionActionEvent,
   buildSessionsSnapshotEvent,
   normalizeHermesDiagnosticsEvent,
+  orbStateForConnection,
+  orbStateForRuntimeEvent,
 } from "./runtime-events";
 import { projectRuntimeCapabilities } from "./runtime-capabilities";
 import type { RuntimeProfileSummary } from "./runtime-profiles";
@@ -109,11 +111,68 @@ test("buildInitialRuntimeEvents appends capability snapshot after the runtime pa
   });
 
   assert.equal(events[0]?.kind, "partial");
+  if (events[0]?.kind !== "partial") assert.fail("expected initial runtime patch");
+  assert.equal(events[0].patch.agent?.orbState, "breathing");
   assert.equal(events[1]?.kind, "capabilities");
   assert.equal(events[1]?.payload.modules.approvals.state, "ready");
   assert.equal(events[2]?.kind, "sessions_snapshot");
   assert.equal(events[3]?.kind, "mcp_snapshot");
   assert.equal(events[4]?.kind, "profiles_snapshot");
+});
+
+test("orb state routing gives every runtime phase a truthful animation", () => {
+  assert.equal(orbStateForConnection("ready"), "breathing");
+  assert.equal(orbStateForConnection("connecting"), "connecting");
+  assert.equal(orbStateForConnection("syncing"), "connecting");
+
+  assert.equal(orbStateForRuntimeEvent("tool.search.started"), "searching");
+  assert.equal(orbStateForRuntimeEvent("tool.web_lookup.completed"), "searching");
+  assert.equal(orbStateForRuntimeEvent("tool.memory.completed"), "weaving");
+  assert.equal(orbStateForRuntimeEvent("context.merge.finished"), "weaving");
+  assert.equal(orbStateForRuntimeEvent("tool.started"), "working");
+  assert.equal(orbStateForRuntimeEvent("action.progress"), "working");
+  assert.equal(orbStateForRuntimeEvent("response.delta"), "composing");
+  assert.equal(orbStateForRuntimeEvent("run.completed"), "shaping");
+  assert.equal(orbStateForRuntimeEvent("run.started"), "solving");
+  assert.equal(orbStateForRuntimeEvent("run.failed"), null);
+});
+
+test("an unavailable runtime connects instead of disguising the error as work", () => {
+  const capabilities = projectRuntimeCapabilities({
+    hermes: {
+      computerUse: false,
+      approvals: false,
+      mcpCatalog: false,
+      xSearch: false,
+      videoGenerate: false,
+      remoteSessions: false,
+      lspDiagnostics: false,
+    },
+    flags: {
+      computer: false,
+      approvals: false,
+      mcp: false,
+      discover: false,
+      sessions: false,
+      diagnostics: false,
+    },
+  });
+  const [initial] = buildInitialRuntimeEvents({
+    status: {
+      state: "disconnected",
+      apiServerUrl: "http://127.0.0.1:8642",
+      resolvedModel: "",
+      detail: "Hermes unavailable.",
+    },
+    capabilities,
+    sessions: [],
+    mcpServers: [],
+    profiles: [],
+  });
+
+  if (initial?.kind !== "partial") assert.fail("expected initial runtime patch");
+  assert.equal(initial.patch.agent?.state, "error");
+  assert.equal(initial.patch.agent?.orbState, "connecting");
 });
 
 test("buildSessionsSnapshotEvent wraps projected sessions in an app event envelope", () => {

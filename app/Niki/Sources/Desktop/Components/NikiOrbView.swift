@@ -159,14 +159,14 @@ struct NikiThinkingOrbView: View {
 
 /// Compatibility wrapper used by the shell and existing surfaces.
 struct NikiOrbView: View {
-    let state: NikiAgentVisualState
+    let state: NikiThinkingOrbState
     let accentHex: String
     var size: CGFloat = 840
     var liveLevel: Double = 0
 
     var body: some View {
         NikiThinkingOrbView(
-            state: NikiThinkingOrbState.from(agentState: state),
+            state: state,
             size: size,
             accentHex: accentHex,
             liveLevel: liveLevel

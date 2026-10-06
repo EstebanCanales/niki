@@ -13,6 +13,7 @@
 		052CE7A9687926713DFE3924 /* Defaults in Frameworks */ = {isa = PBXBuildFile; productRef = 3DADDDE92054DD30D83A1E56 /* Defaults */; };
 		0549F8AD8DEC306B64E038A5 /* MusicManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E66DCF04A0060FD5E53EBED /* MusicManager.swift */; };
 		06B967B7B30D93244E5AEC2E /* NotchHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF9D5E28CC90BC8752ED127 /* NotchHomeView.swift */; };
+		06D39006271371215F725536 /* NikiIdentidadPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 352ACEB0EF32B8365CEAF659 /* NikiIdentidadPanel.swift */; };
 		0763339AF3C76E484DF90866 /* ShelfActionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE12E36C2C9CEACBE589DED7 /* ShelfActionService.swift */; };
 		090899789AF8F33DB3E21092 /* WebcamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4CFE8755E42B0DC7E1FD4B7 /* WebcamView.swift */; };
 		0979DC5C4C2909A0727A398D /* MediaKeyInterceptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8037A029C3C1F2F4F762A59C /* MediaKeyInterceptor.swift */; };
@@ -23,6 +24,7 @@
 		11BECC09B0F62E6354383540 /* NSImage+Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E234750126E3B227D8BD17E /* NSImage+Extensions.swift */; };
 		135EF40A8E3EA0849620645C /* Color+AccentColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2B411354A946E78A528A284 /* Color+AccentColor.swift */; };
 		14D382F9443BE3267D1E8364 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C6763FE21B6DB5C476A7EE3 /* main.swift */; };
+		15371F3B67EAD409AE340BFD /* NikiSurfacePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A442A2DCF7AD2446B80466FD /* NikiSurfacePanel.swift */; };
 		17A587F7C717E57E5B3F0190 /* drop.swift in Sources */ = {isa = PBXBuildFile; fileRef = C75E2F1811008849FEC3C197 /* drop.swift */; };
 		18E7FAFEE7D2DDAAA0885107 /* NikiChatRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE90EC5AEF70F2290286BA29 /* NikiChatRendering.swift */; };
 		1958E5485D6F9A414E71374C /* YouTubeMusicAuthentication.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F0433BA91FDEACD6E956CB /* YouTubeMusicAuthentication.swift */; };
@@ -40,10 +42,13 @@
 		2890C3666110E7856F998375 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7F8C0A55EE53117CEC7D25 /* OnboardingView.swift */; };
 		2C214EA236D8A00BC9326E7E /* KeyboardShortcutsHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D7847A54417E235C6D5934E /* KeyboardShortcutsHelper.swift */; };
 		2D9E81D1CF93630DAA84AD70 /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F82F5105CD87211862B0066 /* SettingsWindowController.swift */; };
+		2F433499D739F9B11DFDCF2A /* NikiOrbState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4770E7BFAC1B71EE517A1472 /* NikiOrbState.swift */; };
 		31E65626E482D4AD88714B8D /* YouTubeMusicController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A516313AF9EE4DB79B23F268 /* YouTubeMusicController.swift */; };
 		3451D85BA1AA357516C1DE49 /* WebcamManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45BAC5B01D72ED35607F1597 /* WebcamManager.swift */; };
+		34C417005B1021D2290E5A97 /* NikiOrbGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E9B57B225E64150C3120CCB /* NikiOrbGeometry.swift */; };
+		356002A572D5E2C6AC1EEC7E /* NotchRegistroDeCara.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57931C596AA120B49A57E0E /* NotchRegistroDeCara.swift */; };
+		38D878147291A9907A708FB2 /* NikiBrillo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D612C2012B39574DF0C988 /* NikiBrillo.swift */; };
 		39DC5E22AC863FA8B03495E7 /* NikiComputerPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E65C8AD437CA1586F729CE46 /* NikiComputerPanel.swift */; };
-		4A9D9A0E1C2B4D6E8F102938 /* NikiDiscoverPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0E1A2C3D4F5061728394A5 /* NikiDiscoverPanel.swift */; };
 		3B907D4773F0B5ABD4118A9D /* LottieAnimationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA02AAB33DD4C9B04F2FE3D1 /* LottieAnimationView.swift */; };
 		3BCB5121A397317149993FDF /* NotchSpaceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90660919AA950FEB8F669F60 /* NotchSpaceManager.swift */; };
 		4266831942574F9D0C648916 /* NikiDockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 564DF90904DBDBC3972EB712 /* NikiDockView.swift */; };
@@ -58,6 +63,7 @@
 		49B4AD8015D2930B6BA63B4E /* NowPlayingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD785A7C7CCFACAA44EF65B /* NowPlayingController.swift */; };
 		4AD4D1F04209481B9D5BAD7D /* LottieView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5655E3689F17E00CD68D732A /* LottieView.swift */; };
 		4C8E031DBEA6DB4FFCB982B0 /* QuickLookService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 756BB8CC9FC6CFC7B64F98EF /* QuickLookService.swift */; };
+		5242A770EA1D67AD89B0DCA2 /* NikiConsolePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05929B45034363BD952D01FA /* NikiConsolePanel.swift */; };
 		55365DC32F18BC597066B9C2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD96273504BC09FB456F9EDD /* SettingsView.swift */; };
 		553CFEE8B6F997E10587782F /* ConditionalModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BD103D89CC3FD954BEC9641 /* ConditionalModifier.swift */; };
 		5574BA0F3C3702590ECCB496 /* generic.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4301C25B2747265ACE623D4 /* generic.swift */; };
@@ -87,6 +93,8 @@
 		70590DCCEA82AC78BCA12DCB /* SoftwareUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 768819DECC6BBCE6AC3D8BBB /* SoftwareUpdater.swift */; };
 		70B056BD9E68DD13773504AC /* LaunchAtLogin in Frameworks */ = {isa = PBXBuildFile; productRef = 01B488E8339775F1F30AFE43 /* LaunchAtLogin */; };
 		72DD4B37848E47C4DA8CAB8E /* NikiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CAD431A875FC74E92CD9B2B /* NikiApp.swift */; };
+		738C2D6D6825F8AEA1BE2C17 /* NikiTerminalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3EDB57F09CAF50F47B9695E /* NikiTerminalPanel.swift */; };
+		73FDF1928CF659268DCBAAE2 /* NikiProviderPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA431BB7232757DD22B7869 /* NikiProviderPanel.swift */; };
 		75BDF23095DC29D299611D73 /* MacroVisionKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8173227B491E8D1550242347 /* MacroVisionKit */; };
 		7609D8B0F021EBC6A2AB29C2 /* NikiModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5308EA3E44C1FDCDB2960E6 /* NikiModels.swift */; };
 		763CEDDC7AF78A583D5F6170 /* NikiXPCHelperProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D25C97EE7C4669CE4222B3A /* NikiXPCHelperProtocol.swift */; };
@@ -94,6 +102,7 @@
 		7AE76EE8255BD9F3F37F3380 /* BundleInfos.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23D8EDDCA854A28A3FFCACC /* BundleInfos.swift */; };
 		7EA34349557851AE74609C97 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C5B5121DBF4A74C95E4FE4C7 /* Preview Assets.xcassets */; };
 		7ECF348E0056C6AD92C76F2D /* NikiDiagnosticsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F2500EE25102F1BBB932087 /* NikiDiagnosticsPanel.swift */; };
+		7F9906907589B1247F48CCAB /* NotchRegistroDeVoz.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D91EC4ECD1218560000D7A5 /* NotchRegistroDeVoz.swift */; };
 		7FC75FBDB9297F588C797963 /* ImageProcessingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26B6BA77A5D5F76273BA0AA6 /* ImageProcessingService.swift */; };
 		801ABAEF584DA5254B3B6344 /* NSItemProvider+LoadHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10282E344BFEEE2FE196E1C1 /* NSItemProvider+LoadHelpers.swift */; };
 		801C74E6E1B4C868C34352AF /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = E072F4D5013FCCE80940CD5D /* Pow */; };
@@ -108,16 +117,10 @@
 		918EB075B0D418C9A4641E1C /* PermissionsRequestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 342AC6FCAAD0138A124D25A5 /* PermissionsRequestView.swift */; };
 		9508E06A965F6EF281710DB7 /* SparkleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF53301C3AD9FDAAB1FDCD43 /* SparkleView.swift */; };
 		9795EEC9C7C5A4638D84AA79 /* NikiExtrasMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = B710520BDE21018E48EC6D49 /* NikiExtrasMenu.swift */; };
-		B524CEE050D848E0AC1E608D /* NotchRegistroDeVoz.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F62A68A6BDA4A1BB40D6F55 /* NotchRegistroDeVoz.swift */; };
-		D1C9BC3CED4647E489E39DFB /* NotchRegistroDeCara.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EC0657328994CD4BFA7624F /* NotchRegistroDeCara.swift */; };
+		991A83D057E66C3EE138A102 /* NikiVoiceCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3565219A13A5C95064915DCB /* NikiVoiceCapture.swift */; };
+		9E8E06ABB0A0FE066A39F97B /* NikiGestos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42BA7DB18CCFC309AF4CAEA0 /* NikiGestos.swift */; };
 		9F10CBE054245C8CF9FB5168 /* NikiNotchViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D27C615C9FE75E74C2A4CB2 /* NikiNotchViewModel.swift */; };
 		A1949F53FC6D9B7AF1554B95 /* NikiAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83105CD2582B4B46B6E986EF /* NikiAPIClient.swift */; };
-		40917433658A4A5FB968CAB3 /* NikiPruebaDeIdentidad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD500065D8E470F8D5F436E /* NikiPruebaDeIdentidad.swift */; };
-		8E2F45853B664ED9A37F79E3 /* NikiBrillo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5807322CADE24CDCABD8EB7C /* NikiBrillo.swift */; };
-		8304A708F95144D7B4ADD691 /* NikiLectorDeGestos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 708E76BA6F80461798EE9189 /* NikiLectorDeGestos.swift */; };
-		B1EB9747CFA640A690473C09 /* NikiGestos.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF99456968DC432184FDF57F /* NikiGestos.swift */; };
-		978FE6AB80524C0693C88A53 /* NikiRegistroDeCara.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F5EC6AE0B4463B8C1DF5A2 /* NikiRegistroDeCara.swift */; };
-		C94232C375B8439B9568355C /* NikiFaceRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F903A6F53CF4F4EAB5D1719 /* NikiFaceRecognition.swift */; };
 		A618C1103BF0AAE28764DF8A /* NSMenu+AssociatedObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E311639EDDD29B51948704 /* NSMenu+AssociatedObject.swift */; };
 		A6CBE7C0ED413F7BDD926888 /* NikiNotchHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15D0FC5EDE38C972051BC149 /* NikiNotchHeader.swift */; };
 		A719132F5A16A0547E59F93E /* NikiNotchCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D100502F51B2FF27EB5F399A /* NikiNotchCoordinator.swift */; };
@@ -136,10 +139,6 @@
 		B3535B301F982C7730C3D43F /* NikiChatSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83671BB29A5DA2D38DE950CA /* NikiChatSidebar.swift */; };
 		B416257CBA006C29C6B87FF7 /* BrightnessManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9190B2F66D895100ECC70F7 /* BrightnessManager.swift */; };
 		B504EB1501927DC3404669ED /* NikiFeatureRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72AE5AB06C1316A84CDDD050 /* NikiFeatureRegistry.swift */; };
-		C1A0FF0100000001000000A1 /* NikiVoiceCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0FF0200000002000000A2 /* NikiVoiceCapture.swift */; };
-		C1A0FF0300000003000000A3 /* NikiTurnAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0FF0400000004000000A4 /* NikiTurnAssembler.swift */; };
-		C1A0FF0500000005000000A5 /* NikiBiquad.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0FF0600000006000000A6 /* NikiBiquad.swift */; };
-		C1A0FF0700000007000000A7 /* NikiProviderPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0FF0800000008000000A8 /* NikiProviderPanel.swift */; };
 		B5AF79AC8F3CD14DA3CCFAAB /* CalendarServiceProviding.swift in Sources */ = {isa = PBXBuildFile; fileRef = B68CCB3D8DAB4C259FAF9435 /* CalendarServiceProviding.swift */; };
 		B6646F39431F2239B4908BE3 /* ThumbnailService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D315AE60DCCD642C888CAD7 /* ThumbnailService.swift */; };
 		B6B3D0141CA9822498706FD4 /* SwiftUIIntrospect in Frameworks */ = {isa = PBXBuildFile; productRef = 1F6C4D1065B8AB146032E233 /* SwiftUIIntrospect */; };
@@ -147,26 +146,25 @@
 		B7EAA90D3CEC7F3CC1C26F34 /* NikiBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F6FE711DBAA204E29022F3 /* NikiBattery.swift */; };
 		B9251F9065A0AEB8D480E44F /* ShelfItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61562FF7C67942E4B47B800 /* ShelfItem.swift */; };
 		B95A4D8A7CDF81AC302F8EC9 /* BottomRoundedRectangle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC8D7EB7111CB8B0EF79DDCB /* BottomRoundedRectangle.swift */; };
+		B9B00B6ECD5AA2AED86007C3 /* NikiTurnAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B3CE78B9752A24BF674C0DB /* NikiTurnAssembler.swift */; };
 		BC3316CCA07636AFA64B2236 /* AnimatedFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB712DBE1C65A48ABEE92B62 /* AnimatedFace.swift */; };
+		BD2F85613B34CBC292CA57AA /* NikiLectorDeGestos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B3F2F35E446146D6689308D /* NikiLectorDeGestos.swift */; };
 		BEC2B336E0FDA5EEAC9C5DCD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1972CA47A909C41193AB89DB /* Assets.xcassets */; };
 		C15BDBA6192C1D490FAC6CD9 /* NikiGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C8722DB5B6608A806A5BB23 /* NikiGlass.swift */; };
 		C2905DF5004C97DF52732F4F /* mediaremote-adapter.pl in Resources */ = {isa = PBXBuildFile; fileRef = 7130D55539F031009F4CAAFB /* mediaremote-adapter.pl */; };
 		C437876CAF2F3E164406A2DD /* QuickShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B537A2F4AE861420466AAF /* QuickShareService.swift */; };
 		C6F79EF073ED6CC374EBBC22 /* matters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53531615C5235387557BB271 /* matters.swift */; };
 		C7E49EB2345D68F9EE19E401 /* NikiNotchSkyLightWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D5C3FD608526EC062ADC86B /* NikiNotchSkyLightWindow.swift */; };
+		C848F09F168655D2FA6F1548 /* NikiPruebaDeIdentidad.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3570890C17DA7C060BB2A8 /* NikiPruebaDeIdentidad.swift */; };
 		C965CF9FE2E197C4453DDC01 /* MusicControllerSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FC3682B39E67C2552B98A2 /* MusicControllerSelectionView.swift */; };
 		CFA4F8BC5AD9FB5A2AC0FC43 /* NikiComposerTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B8530291FA300E8C29C327 /* NikiComposerTextView.swift */; };
 		D1061EF42A78F3A3FE75F0BF /* SwiftSyntax in Frameworks */ = {isa = PBXBuildFile; productRef = 049A56A5029AEBE476CE3F92 /* SwiftSyntax */; };
 		D209BF0C75DA4538F38E8E7B /* ShelfSelectionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD689EFEF54E69D509B16B43 /* ShelfSelectionModel.swift */; };
 		D334C2D84F1AFFCF8EA38D5E /* EmptyState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1559CC508A24AEEAF72A5C0 /* EmptyState.swift */; };
+		D3360B0FF99E2628C84B9741 /* NikiBiquad.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C65DE88F7AF6542DEB14BA /* NikiBiquad.swift */; };
 		D61085D06D139E6E95038AE0 /* NikiNotchShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFDB3627630D181E327D06C5 /* NikiNotchShellView.swift */; };
 		D62398ABDDB9921441FA9042 /* AppIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4D76C63F4B913325CBB79F6 /* AppIcons.swift */; };
 		D62489431C76D1D9E3DE8F3F /* NikiApprovalsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA066377F7D0AECFC494A9D /* NikiApprovalsPanel.swift */; };
-		1BA7D7538A4446F9A0DBC213 /* NikiIdentidadPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65C5DE5355D04564A0AF04B0 /* NikiIdentidadPanel.swift */; };
-		C557697CB6AA4ABDAD08AD71 /* NikiTerminalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD991C5E93314759B83CEF29 /* NikiTerminalPanel.swift */; };
-		38399EDEB3574CBDA9FABC76 /* NikiConsolePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6F73755B9114260BF7C4BC1 /* NikiConsolePanel.swift */; };
-		91E6C6E4CF9560DB896AAD07 /* NikiSurfacePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15948BEF57C0844742D8B99A /* NikiSurfacePanel.swift */; };
-		86A576915E0E588CDE9D9E27 /* NikiOrbGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7FA370D2F2CB1A9B94D1088 /* NikiOrbGeometry.swift */; };
 		D6A5DC841A321BA55644580F /* AppleMusicController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24012B9CB9FDB160623F264 /* AppleMusicController.swift */; };
 		D76EC88EB756A137F5D2FC4C /* YouTubeMusicModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2D9747C5BB586305B967E44 /* YouTubeMusicModels.swift */; };
 		DCF0BEC5BCD492B840B4F0E5 /* TabButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 904E54290AECEB77EA0CB57D /* TabButton.swift */; };
@@ -174,7 +172,9 @@
 		DD2631104871A3C1136ECFB1 /* ShortcutConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4930312FCD7397A99B6BD321 /* ShortcutConstants.swift */; };
 		DE9C94AA8F1896F80BDE48A8 /* LiveActivityModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CD8A380680FA899501D8B70 /* LiveActivityModifier.swift */; };
 		DFFB2ED51AB30247A2F065C8 /* SystemEventIndicatorModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3DB53CA90498FDB35CAEDFD /* SystemEventIndicatorModifier.swift */; };
+		E00A305C4EA66FB6EAEE2BFF /* NikiFaceRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36B25D74966BA3ACEA87BCE6 /* NikiFaceRecognition.swift */; };
 		E1A6FCD0EF80CD90E2BAD74E /* OnboardingFinishView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC67A29C8F7DACFD874B946D /* OnboardingFinishView.swift */; };
+		E3854206EBD362AD2B39A5DD /* NikiRegistroDeCara.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C566A192374012EA073CB1D /* NikiRegistroDeCara.swift */; };
 		E3947B87F12A10957E3E3588 /* ImageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D601D062B3CB09D3F09DE77D /* ImageService.swift */; };
 		E45B6ED9D1964E4CDD70E6DC /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A76CEBD108A5DF79B49512E5 /* Localizable.xcstrings */; };
 		E716E43C2BB5160D4C831860 /* DockItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55D5A041158C2618DDD526B /* DockItem.swift */; };
@@ -192,6 +192,7 @@
 		F77C75B853716B9575AC6215 /* NikiAuthViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C70B68F700015952D4AA79 /* NikiAuthViews.swift */; };
 		FBF76BC6D010871C84AA09A5 /* NikiCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E71F1F1AA42A617F675DC7 /* NikiCalendar.swift */; };
 		FD340ED5369F82B4539048A2 /* ShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CC5B052156E051059D5A37E /* ShelfView.swift */; };
+		FD51C9C0A631DB7AACF48219 /* NikiDiscoverPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 283FFF31B526D01438060FEE /* NikiDiscoverPanel.swift */; };
 		FEA9A68FBCEF0FEBE26A60A6 /* URL+SecurityScoped.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EB5505048DD4FC1438949A /* URL+SecurityScoped.swift */; };
 		FFC3A3401EE0A510223FD9AA /* ListItemPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6C0C47EAD3F2126904B069B /* ListItemPopover.swift */; };
 		FFCE051A47658C5F868CA4A9 /* DataTypes+Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53068731A7523A64599362E4 /* DataTypes+Extensions.swift */; };
@@ -232,14 +233,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		05929B45034363BD952D01FA /* NikiConsolePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiConsolePanel.swift; sourceTree = "<group>"; };
 		0709D4669C6EEE0499E92A6F /* MouseTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MouseTracker.swift; sourceTree = "<group>"; };
 		0934C7576D72693AD3EB4A8F /* ShelfDropService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfDropService.swift; sourceTree = "<group>"; };
 		0BA066377F7D0AECFC494A9D /* NikiApprovalsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiApprovalsPanel.swift; sourceTree = "<group>"; };
-		65C5DE5355D04564A0AF04B0 /* NikiIdentidadPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiIdentidadPanel.swift; sourceTree = "<group>"; };
-		AD991C5E93314759B83CEF29 /* NikiTerminalPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiTerminalPanel.swift; sourceTree = "<group>"; };
-		A6F73755B9114260BF7C4BC1 /* NikiConsolePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiConsolePanel.swift; sourceTree = "<group>"; };
-		15948BEF57C0844742D8B99A /* NikiSurfacePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiSurfacePanel.swift; sourceTree = "<group>"; };
-		C7FA370D2F2CB1A9B94D1088 /* NikiOrbGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiOrbGeometry.swift; sourceTree = "<group>"; };
 		0C97DE9BACDB7A4DE4990B10 /* SpotifyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyController.swift; sourceTree = "<group>"; };
 		0CAD431A875FC74E92CD9B2B /* NikiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiApp.swift; sourceTree = "<group>"; };
 		0CC5B052156E051059D5A37E /* ShelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfView.swift; sourceTree = "<group>"; };
@@ -252,27 +249,37 @@
 		1972CA47A909C41193AB89DB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1B3EBCEB7C345047FB0B7546 /* MarqueeTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarqueeTextView.swift; sourceTree = "<group>"; };
 		1F2500EE25102F1BBB932087 /* NikiDiagnosticsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiDiagnosticsPanel.swift; sourceTree = "<group>"; };
-		5B0E1A2C3D4F5061728394A5 /* NikiDiscoverPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiDiscoverPanel.swift; sourceTree = "<group>"; };
 		2130A1B84975566783D8E5AA /* ShelfPersistenceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfPersistenceService.swift; sourceTree = "<group>"; };
 		22A37C1675C13C9590C486F8 /* ShelfItemViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfItemViewModel.swift; sourceTree = "<group>"; };
 		26B6BA77A5D5F76273BA0AA6 /* ImageProcessingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageProcessingService.swift; sourceTree = "<group>"; };
+		283FFF31B526D01438060FEE /* NikiDiscoverPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiDiscoverPanel.swift; sourceTree = "<group>"; };
 		292BC4319AED0944C7CDE089 /* ShareServiceFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareServiceFinder.swift; sourceTree = "<group>"; };
 		29B8530291FA300E8C29C327 /* NikiComposerTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiComposerTextView.swift; sourceTree = "<group>"; };
 		2A2554850695F47D8963BB00 /* HoverButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverButton.swift; sourceTree = "<group>"; };
 		2AB416E92F4A15FE46DCEDD0 /* FileShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileShareView.swift; sourceTree = "<group>"; };
+		2C566A192374012EA073CB1D /* NikiRegistroDeCara.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiRegistroDeCara.swift; sourceTree = "<group>"; };
 		2CD77907C0377D399C50937D /* BatteryActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryActivityManager.swift; sourceTree = "<group>"; };
 		2D315AE60DCCD642C888CAD7 /* ThumbnailService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailService.swift; sourceTree = "<group>"; };
 		2E32894C09E0E28AFCB8A757 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2F82F5105CD87211862B0066 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
 		327D86EFDEBEC20D16224165 /* PlaybackState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackState.swift; sourceTree = "<group>"; };
 		342AC6FCAAD0138A124D25A5 /* PermissionsRequestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsRequestView.swift; sourceTree = "<group>"; };
+		352ACEB0EF32B8365CEAF659 /* NikiIdentidadPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiIdentidadPanel.swift; sourceTree = "<group>"; };
+		3565219A13A5C95064915DCB /* NikiVoiceCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiVoiceCapture.swift; sourceTree = "<group>"; };
+		36B25D74966BA3ACEA87BCE6 /* NikiFaceRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiFaceRecognition.swift; sourceTree = "<group>"; };
+		39D612C2012B39574DF0C988 /* NikiBrillo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiBrillo.swift; sourceTree = "<group>"; };
+		3B3CE78B9752A24BF674C0DB /* NikiTurnAssembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiTurnAssembler.swift; sourceTree = "<group>"; };
+		3B3F2F35E446146D6689308D /* NikiLectorDeGestos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiLectorDeGestos.swift; sourceTree = "<group>"; };
 		3D25C97EE7C4669CE4222B3A /* NikiXPCHelperProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiXPCHelperProtocol.swift; sourceTree = "<group>"; };
+		3D91EC4ECD1218560000D7A5 /* NotchRegistroDeVoz.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchRegistroDeVoz.swift; sourceTree = "<group>"; };
 		3E234750126E3B227D8BD17E /* NSImage+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSImage+Extensions.swift"; sourceTree = "<group>"; };
 		3F0C44FE268AFFF1C3A058DC /* NikiNotchContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiNotchContentView.swift; sourceTree = "<group>"; };
+		42BA7DB18CCFC309AF4CAEA0 /* NikiGestos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiGestos.swift; sourceTree = "<group>"; };
 		42F22F53A77A95EFDD76627A /* Clipboard+Content.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Clipboard+Content.swift"; sourceTree = "<group>"; };
 		4462F885FD1646DADD8F331A /* AudioPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPlayer.swift; sourceTree = "<group>"; };
 		45BAC5B01D72ED35607F1597 /* WebcamManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebcamManager.swift; sourceTree = "<group>"; };
 		46417E987603C9A73BD84438 /* DragPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragPreviewView.swift; sourceTree = "<group>"; };
+		4770E7BFAC1B71EE517A1472 /* NikiOrbState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiOrbState.swift; sourceTree = "<group>"; };
 		47EB5505048DD4FC1438949A /* URL+SecurityScoped.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "URL+SecurityScoped.swift"; sourceTree = "<group>"; };
 		48935EDDF4509211FA2BD161 /* NikiAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiAppDelegate.swift; sourceTree = "<group>"; };
 		48C70B68F700015952D4AA79 /* NikiAuthViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiAuthViews.swift; sourceTree = "<group>"; };
@@ -290,8 +297,10 @@
 		5655E3689F17E00CD68D732A /* LottieView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LottieView.swift; sourceTree = "<group>"; };
 		598E849008D18E26A1F1E115 /* NikiNotchWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiNotchWindow.swift; sourceTree = "<group>"; };
 		5A7F8C0A55EE53117CEC7D25 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		5CA431BB7232757DD22B7869 /* NikiProviderPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiProviderPanel.swift; sourceTree = "<group>"; };
 		5CD8A380680FA899501D8B70 /* LiveActivityModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityModifier.swift; sourceTree = "<group>"; };
 		5D7847A54417E235C6D5934E /* KeyboardShortcutsHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardShortcutsHelper.swift; sourceTree = "<group>"; };
+		5E9B57B225E64150C3120CCB /* NikiOrbGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiOrbGeometry.swift; sourceTree = "<group>"; };
 		5F70B1878DF6B0675FE0E656 /* MusicSlotConfigurationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicSlotConfigurationView.swift; sourceTree = "<group>"; };
 		670BC91A45A7B410186C5DB4 /* MusicVisualizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicVisualizer.swift; sourceTree = "<group>"; };
 		6842CDA34F5AB27AF068D374 /* NikiXPCHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiXPCHelper.swift; sourceTree = "<group>"; };
@@ -301,10 +310,6 @@
 		7097FE91B253C12E2F21194F /* ApplicationRelauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationRelauncher.swift; sourceTree = "<group>"; };
 		7130D55539F031009F4CAAFB /* mediaremote-adapter.pl */ = {isa = PBXFileReference; lastKnownFileType = text.script.perl; path = "mediaremote-adapter.pl"; sourceTree = "<group>"; };
 		72AE5AB06C1316A84CDDD050 /* NikiFeatureRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiFeatureRegistry.swift; sourceTree = "<group>"; };
-		C1A0FF0200000002000000A2 /* NikiVoiceCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiVoiceCapture.swift; sourceTree = "<group>"; };
-		C1A0FF0400000004000000A4 /* NikiTurnAssembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiTurnAssembler.swift; sourceTree = "<group>"; };
-		C1A0FF0600000006000000A6 /* NikiBiquad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiBiquad.swift; sourceTree = "<group>"; };
-		C1A0FF0800000008000000A8 /* NikiProviderPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiProviderPanel.swift; sourceTree = "<group>"; };
 		74B292D5861628CF838C779B /* CalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarManager.swift; sourceTree = "<group>"; };
 		7555582193A495DEF9AFE3D5 /* Niki.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Niki.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		756BB8CC9FC6CFC7B64F98EF /* QuickLookService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLookService.swift; sourceTree = "<group>"; };
@@ -321,12 +326,6 @@
 		8037A029C3C1F2F4F762A59C /* MediaKeyInterceptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaKeyInterceptor.swift; sourceTree = "<group>"; };
 		80E311639EDDD29B51948704 /* NSMenu+AssociatedObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSMenu+AssociatedObject.swift"; sourceTree = "<group>"; };
 		83105CD2582B4B46B6E986EF /* NikiAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiAPIClient.swift; sourceTree = "<group>"; };
-		6BD500065D8E470F8D5F436E /* NikiPruebaDeIdentidad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiPruebaDeIdentidad.swift; sourceTree = "<group>"; };
-		5807322CADE24CDCABD8EB7C /* NikiBrillo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiBrillo.swift; sourceTree = "<group>"; };
-		708E76BA6F80461798EE9189 /* NikiLectorDeGestos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiLectorDeGestos.swift; sourceTree = "<group>"; };
-		BF99456968DC432184FDF57F /* NikiGestos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiGestos.swift; sourceTree = "<group>"; };
-		51F5EC6AE0B4463B8C1DF5A2 /* NikiRegistroDeCara.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiRegistroDeCara.swift; sourceTree = "<group>"; };
-		3F903A6F53CF4F4EAB5D1719 /* NikiFaceRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiFaceRecognition.swift; sourceTree = "<group>"; };
 		8349E1431D1D0E974E19BAD7 /* NikiMcpPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiMcpPanel.swift; sourceTree = "<group>"; };
 		83671BB29A5DA2D38DE950CA /* NikiChatSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiChatSidebar.swift; sourceTree = "<group>"; };
 		83B537A2F4AE861420466AAF /* QuickShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickShareService.swift; sourceTree = "<group>"; };
@@ -347,10 +346,12 @@
 		A2F6FE711DBAA204E29022F3 /* NikiBattery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiBattery.swift; sourceTree = "<group>"; };
 		A3871F38645C1DE4559ECC65 /* Bookmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bookmark.swift; sourceTree = "<group>"; };
 		A3DB53CA90498FDB35CAEDFD /* SystemEventIndicatorModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemEventIndicatorModifier.swift; sourceTree = "<group>"; };
+		A442A2DCF7AD2446B80466FD /* NikiSurfacePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiSurfacePanel.swift; sourceTree = "<group>"; };
 		A516313AF9EE4DB79B23F268 /* YouTubeMusicController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeMusicController.swift; sourceTree = "<group>"; };
 		A54BFEE8C44DBE3999EFEF3B /* VolumeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeManager.swift; sourceTree = "<group>"; };
 		A67103B23B48D16C8A008854 /* niki.m4a */ = {isa = PBXFileReference; path = niki.m4a; sourceTree = "<group>"; };
 		A76CEBD108A5DF79B49512E5 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		AA3570890C17DA7C060BB2A8 /* NikiPruebaDeIdentidad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiPruebaDeIdentidad.swift; sourceTree = "<group>"; };
 		AC67A29C8F7DACFD874B946D /* OnboardingFinishView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFinishView.swift; sourceTree = "<group>"; };
 		AC8D7EB7111CB8B0EF79DDCB /* BottomRoundedRectangle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomRoundedRectangle.swift; sourceTree = "<group>"; };
 		B1DEC69D9F75347887336E28 /* MediaRemoteAdapter.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaRemoteAdapter.framework; path = "mediaremote-adapter/MediaRemoteAdapter.framework"; sourceTree = "<group>"; };
@@ -358,13 +359,12 @@
 		B33F1D2AE25A99F129BF2F0A /* OpenNotchHUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenNotchHUD.swift; sourceTree = "<group>"; };
 		B4301C25B2747265ACE623D4 /* generic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = generic.swift; sourceTree = "<group>"; };
 		B4C5FC486DB676B2F8274A96 /* DownloadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadView.swift; sourceTree = "<group>"; };
+		B4C65DE88F7AF6542DEB14BA /* NikiBiquad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiBiquad.swift; sourceTree = "<group>"; };
 		B4D76C63F4B913325CBB79F6 /* AppIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIcons.swift; sourceTree = "<group>"; };
 		B55D5A041158C2618DDD526B /* DockItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockItem.swift; sourceTree = "<group>"; };
 		B68CCB3D8DAB4C259FAF9435 /* CalendarServiceProviding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarServiceProviding.swift; sourceTree = "<group>"; };
 		B6C0C47EAD3F2126904B069B /* ListItemPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListItemPopover.swift; sourceTree = "<group>"; };
 		B710520BDE21018E48EC6D49 /* NikiExtrasMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiExtrasMenu.swift; sourceTree = "<group>"; };
-		5F62A68A6BDA4A1BB40D6F55 /* NotchRegistroDeVoz.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchRegistroDeVoz.swift; sourceTree = "<group>"; };
-		0EC0657328994CD4BFA7624F /* NotchRegistroDeCara.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchRegistroDeCara.swift; sourceTree = "<group>"; };
 		B75A2370DF36A440BBCDFBE4 /* NikiSidebarPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiSidebarPanels.swift; sourceTree = "<group>"; };
 		B7C672DCEBA243D3530F8BE9 /* ActionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionBar.swift; sourceTree = "<group>"; };
 		BB6C645056A5748BF2984C74 /* CGSSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CGSSpace.swift; sourceTree = "<group>"; };
@@ -375,6 +375,7 @@
 		C28B33AA1D2BC039AF2CCF64 /* NikiShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiShellView.swift; sourceTree = "<group>"; };
 		C34949DAB533C6FA4D02BB5F /* TabSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabSelectionView.swift; sourceTree = "<group>"; };
 		C5308EA3E44C1FDCDB2960E6 /* NikiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiModels.swift; sourceTree = "<group>"; };
+		C57931C596AA120B49A57E0E /* NotchRegistroDeCara.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchRegistroDeCara.swift; sourceTree = "<group>"; };
 		C5B5121DBF4A74C95E4FE4C7 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		C75E2F1811008849FEC3C197 /* drop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = drop.swift; sourceTree = "<group>"; };
 		CA02AAB33DD4C9B04F2FE3D1 /* LottieAnimationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LottieAnimationView.swift; sourceTree = "<group>"; };
@@ -404,6 +405,7 @@
 		EE90EC5AEF70F2290286BA29 /* NikiChatRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiChatRendering.swift; sourceTree = "<group>"; };
 		F2B411354A946E78A528A284 /* Color+AccentColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+AccentColor.swift"; sourceTree = "<group>"; };
 		F32168B6481EBED37545B51C /* NikiXPCHelperProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiXPCHelperProtocol.swift; sourceTree = "<group>"; };
+		F3EDB57F09CAF50F47B9695E /* NikiTerminalPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiTerminalPanel.swift; sourceTree = "<group>"; };
 		F4CFE8755E42B0DC7E1FD4B7 /* WebcamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebcamView.swift; sourceTree = "<group>"; };
 		F79045A4426AEDC34DF3DBEF /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		F7A6B3E0030B8B09897CD131 /* ShelfItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfItemView.swift; sourceTree = "<group>"; };
@@ -449,27 +451,27 @@
 			isa = PBXGroup;
 			children = (
 				0BA066377F7D0AECFC494A9D /* NikiApprovalsPanel.swift */,
-				65C5DE5355D04564A0AF04B0 /* NikiIdentidadPanel.swift */,
-				AD991C5E93314759B83CEF29 /* NikiTerminalPanel.swift */,
-				A6F73755B9114260BF7C4BC1 /* NikiConsolePanel.swift */,
 				48C70B68F700015952D4AA79 /* NikiAuthViews.swift */,
 				EE90EC5AEF70F2290286BA29 /* NikiChatRendering.swift */,
 				83671BB29A5DA2D38DE950CA /* NikiChatSidebar.swift */,
 				CBB17DF8A51F8F5027F3789E /* NikiColorHex.swift */,
 				29B8530291FA300E8C29C327 /* NikiComposerTextView.swift */,
 				E65C8AD437CA1586F729CE46 /* NikiComputerPanel.swift */,
-				5B0E1A2C3D4F5061728394A5 /* NikiDiscoverPanel.swift */,
-				15948BEF57C0844742D8B99A /* NikiSurfacePanel.swift */,
-				C7FA370D2F2CB1A9B94D1088 /* NikiOrbGeometry.swift */,
+				05929B45034363BD952D01FA /* NikiConsolePanel.swift */,
 				1F2500EE25102F1BBB932087 /* NikiDiagnosticsPanel.swift */,
+				283FFF31B526D01438060FEE /* NikiDiscoverPanel.swift */,
 				564DF90904DBDBC3972EB712 /* NikiDockView.swift */,
 				7C8722DB5B6608A806A5BB23 /* NikiGlass.swift */,
+				352ACEB0EF32B8365CEAF659 /* NikiIdentidadPanel.swift */,
 				8349E1431D1D0E974E19BAD7 /* NikiMcpPanel.swift */,
-				C1A0FF0800000008000000A8 /* NikiProviderPanel.swift */,
 				7AD47C6C54E714127A6CFAED /* NikiModeIndicator.swift */,
+				5E9B57B225E64150C3120CCB /* NikiOrbGeometry.swift */,
 				91E0C9A2A0E9253864A1528D /* NikiOrbView.swift */,
+				5CA431BB7232757DD22B7869 /* NikiProviderPanel.swift */,
 				CCDCC08FC267E9C48F4FD6E8 /* NikiSessionsPanel.swift */,
 				B75A2370DF36A440BBCDFBE4 /* NikiSidebarPanels.swift */,
+				A442A2DCF7AD2446B80466FD /* NikiSurfacePanel.swift */,
+				F3EDB57F09CAF50F47B9695E /* NikiTerminalPanel.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -655,12 +657,12 @@
 			isa = PBXGroup;
 			children = (
 				B710520BDE21018E48EC6D49 /* NikiExtrasMenu.swift */,
-				5F62A68A6BDA4A1BB40D6F55 /* NotchRegistroDeVoz.swift */,
-				0EC0657328994CD4BFA7624F /* NotchRegistroDeCara.swift */,
 				15D0FC5EDE38C972051BC149 /* NikiNotchHeader.swift */,
 				9D5C3FD608526EC062ADC86B /* NikiNotchSkyLightWindow.swift */,
 				598E849008D18E26A1F1E115 /* NikiNotchWindow.swift */,
 				BDF9D5E28CC90BC8752ED127 /* NotchHomeView.swift */,
+				C57931C596AA120B49A57E0E /* NotchRegistroDeCara.swift */,
+				3D91EC4ECD1218560000D7A5 /* NotchRegistroDeVoz.swift */,
 				B2E3F1A3B37A691C0E9C2480 /* NotchShape.swift */,
 			);
 			path = Notch;
@@ -670,19 +672,20 @@
 			isa = PBXGroup;
 			children = (
 				83105CD2582B4B46B6E986EF /* NikiAPIClient.swift */,
-				6BD500065D8E470F8D5F436E /* NikiPruebaDeIdentidad.swift */,
-				5807322CADE24CDCABD8EB7C /* NikiBrillo.swift */,
-				708E76BA6F80461798EE9189 /* NikiLectorDeGestos.swift */,
-				BF99456968DC432184FDF57F /* NikiGestos.swift */,
-				51F5EC6AE0B4463B8C1DF5A2 /* NikiRegistroDeCara.swift */,
-				3F903A6F53CF4F4EAB5D1719 /* NikiFaceRecognition.swift */,
 				50EF5ABF1DC2D51BC2899B80 /* NikiAppModel.swift */,
+				B4C65DE88F7AF6542DEB14BA /* NikiBiquad.swift */,
+				39D612C2012B39574DF0C988 /* NikiBrillo.swift */,
+				36B25D74966BA3ACEA87BCE6 /* NikiFaceRecognition.swift */,
 				72AE5AB06C1316A84CDDD050 /* NikiFeatureRegistry.swift */,
-				C1A0FF0200000002000000A2 /* NikiVoiceCapture.swift */,
-				C1A0FF0400000004000000A4 /* NikiTurnAssembler.swift */,
-				C1A0FF0600000006000000A6 /* NikiBiquad.swift */,
+				42BA7DB18CCFC309AF4CAEA0 /* NikiGestos.swift */,
+				3B3F2F35E446146D6689308D /* NikiLectorDeGestos.swift */,
 				C5308EA3E44C1FDCDB2960E6 /* NikiModels.swift */,
 				173A006572BA66925EF38919 /* NikiOperatorContracts.swift */,
+				4770E7BFAC1B71EE517A1472 /* NikiOrbState.swift */,
+				AA3570890C17DA7C060BB2A8 /* NikiPruebaDeIdentidad.swift */,
+				2C566A192374012EA073CB1D /* NikiRegistroDeCara.swift */,
+				3B3CE78B9752A24BF674C0DB /* NikiTurnAssembler.swift */,
+				3565219A13A5C95064915DCB /* NikiVoiceCapture.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -1194,41 +1197,31 @@
 				A618C1103BF0AAE28764DF8A /* NSMenu+AssociatedObject.swift in Sources */,
 				B78A2E71D88ED3F1D708247D /* NSScreen+UUID.swift in Sources */,
 				A1949F53FC6D9B7AF1554B95 /* NikiAPIClient.swift in Sources */,
-				40917433658A4A5FB968CAB3 /* NikiPruebaDeIdentidad.swift in Sources */,
-				8E2F45853B664ED9A37F79E3 /* NikiBrillo.swift in Sources */,
-				8304A708F95144D7B4ADD691 /* NikiLectorDeGestos.swift in Sources */,
-				B1EB9747CFA640A690473C09 /* NikiGestos.swift in Sources */,
-				978FE6AB80524C0693C88A53 /* NikiRegistroDeCara.swift in Sources */,
-				C94232C375B8439B9568355C /* NikiFaceRecognition.swift in Sources */,
 				72DD4B37848E47C4DA8CAB8E /* NikiApp.swift in Sources */,
 				55FC2C21F843D44A5657469E /* NikiAppDelegate.swift in Sources */,
 				E71A8A808F9B1A3D79862E68 /* NikiAppModel.swift in Sources */,
 				D62489431C76D1D9E3DE8F3F /* NikiApprovalsPanel.swift in Sources */,
-				1BA7D7538A4446F9A0DBC213 /* NikiIdentidadPanel.swift in Sources */,
-				C557697CB6AA4ABDAD08AD71 /* NikiTerminalPanel.swift in Sources */,
-				38399EDEB3574CBDA9FABC76 /* NikiConsolePanel.swift in Sources */,
-				91E6C6E4CF9560DB896AAD07 /* NikiSurfacePanel.swift in Sources */,
-				86A576915E0E588CDE9D9E27 /* NikiOrbGeometry.swift in Sources */,
 				F77C75B853716B9575AC6215 /* NikiAuthViews.swift in Sources */,
 				B7EAA90D3CEC7F3CC1C26F34 /* NikiBattery.swift in Sources */,
+				D3360B0FF99E2628C84B9741 /* NikiBiquad.swift in Sources */,
+				38D878147291A9907A708FB2 /* NikiBrillo.swift in Sources */,
 				FBF76BC6D010871C84AA09A5 /* NikiCalendar.swift in Sources */,
 				18E7FAFEE7D2DDAAA0885107 /* NikiChatRendering.swift in Sources */,
 				B3535B301F982C7730C3D43F /* NikiChatSidebar.swift in Sources */,
 				1A0B8805143B60E634DFEEE7 /* NikiColorHex.swift in Sources */,
 				CFA4F8BC5AD9FB5A2AC0FC43 /* NikiComposerTextView.swift in Sources */,
 				39DC5E22AC863FA8B03495E7 /* NikiComputerPanel.swift in Sources */,
-				4A9D9A0E1C2B4D6E8F102938 /* NikiDiscoverPanel.swift in Sources */,
+				5242A770EA1D67AD89B0DCA2 /* NikiConsolePanel.swift in Sources */,
 				7ECF348E0056C6AD92C76F2D /* NikiDiagnosticsPanel.swift in Sources */,
+				FD51C9C0A631DB7AACF48219 /* NikiDiscoverPanel.swift in Sources */,
 				4266831942574F9D0C648916 /* NikiDockView.swift in Sources */,
 				9795EEC9C7C5A4638D84AA79 /* NikiExtrasMenu.swift in Sources */,
-				B524CEE050D848E0AC1E608D /* NotchRegistroDeVoz.swift in Sources */,
-				D1C9BC3CED4647E489E39DFB /* NotchRegistroDeCara.swift in Sources */,
+				E00A305C4EA66FB6EAEE2BFF /* NikiFaceRecognition.swift in Sources */,
 				B504EB1501927DC3404669ED /* NikiFeatureRegistry.swift in Sources */,
-				C1A0FF0100000001000000A1 /* NikiVoiceCapture.swift in Sources */,
-				C1A0FF0300000003000000A3 /* NikiTurnAssembler.swift in Sources */,
-				C1A0FF0500000005000000A5 /* NikiBiquad.swift in Sources */,
-				C1A0FF0700000007000000A7 /* NikiProviderPanel.swift in Sources */,
+				9E8E06ABB0A0FE066A39F97B /* NikiGestos.swift in Sources */,
 				C15BDBA6192C1D490FAC6CD9 /* NikiGlass.swift in Sources */,
+				06D39006271371215F725536 /* NikiIdentidadPanel.swift in Sources */,
+				BD2F85613B34CBC292CA57AA /* NikiLectorDeGestos.swift in Sources */,
 				F3AECAE99B2C40D028796286 /* NikiMcpPanel.swift in Sources */,
 				5FFEF81897423789B4951001 /* NikiModeIndicator.swift in Sources */,
 				7609D8B0F021EBC6A2AB29C2 /* NikiModels.swift in Sources */,
@@ -1240,12 +1233,23 @@
 				9F10CBE054245C8CF9FB5168 /* NikiNotchViewModel.swift in Sources */,
 				8F6F0918A99C5309A236ABDF /* NikiNotchWindow.swift in Sources */,
 				5ED09A1C97AA0B40CFC67BE6 /* NikiOperatorContracts.swift in Sources */,
+				34C417005B1021D2290E5A97 /* NikiOrbGeometry.swift in Sources */,
+				2F433499D739F9B11DFDCF2A /* NikiOrbState.swift in Sources */,
 				47904010DA5A4AB8AC1713FA /* NikiOrbView.swift in Sources */,
+				73FDF1928CF659268DCBAAE2 /* NikiProviderPanel.swift in Sources */,
+				C848F09F168655D2FA6F1548 /* NikiPruebaDeIdentidad.swift in Sources */,
+				E3854206EBD362AD2B39A5DD /* NikiRegistroDeCara.swift in Sources */,
 				6E7BE18DE63CD6F3C483D3DA /* NikiSessionsPanel.swift in Sources */,
 				F34F5F0EA4D085288CF837D6 /* NikiShellView.swift in Sources */,
 				EA2198EA299A81ADEC4FC96C /* NikiSidebarPanels.swift in Sources */,
+				15371F3B67EAD409AE340BFD /* NikiSurfacePanel.swift in Sources */,
+				738C2D6D6825F8AEA1BE2C17 /* NikiTerminalPanel.swift in Sources */,
+				B9B00B6ECD5AA2AED86007C3 /* NikiTurnAssembler.swift in Sources */,
+				991A83D057E66C3EE138A102 /* NikiVoiceCapture.swift in Sources */,
 				763CEDDC7AF78A583D5F6170 /* NikiXPCHelperProtocol.swift in Sources */,
 				06B967B7B30D93244E5AEC2E /* NotchHomeView.swift in Sources */,
+				356002A572D5E2C6AC1EEC7E /* NotchRegistroDeCara.swift in Sources */,
+				7F9906907589B1247F48CCAB /* NotchRegistroDeVoz.swift in Sources */,
 				ACB513DDB6C306E3A4B6A213 /* NotchShape.swift in Sources */,
 				3BCB5121A397317149993FDF /* NotchSpaceManager.swift in Sources */,
 				49B4AD8015D2930B6BA63B4E /* NowPlayingController.swift in Sources */,

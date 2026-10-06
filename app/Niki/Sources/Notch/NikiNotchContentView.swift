@@ -87,9 +87,9 @@ struct NikiNotchContentView: View {
         if appModel.speaking { return "Hablando" }
         if appModel.voiceProcessing { return "Transcribiendo" }
         if appModel.voiceRecording { return "Escuchando" }
-        if appModel.chatBusy { return "Pensando" }
         if !appModel.voiceError.isEmpty { return "Error" }
-        return "Listo"
+        if appModel.agentState == .error { return "Necesita atención" }
+        return appModel.orbState.label
     }
 
     private var currentNotchShape: NotchShape {
@@ -638,7 +638,7 @@ private struct OrbPanel: View {
                 .fill(Color.white.opacity(0.012))
 
             NikiThinkingOrbView(
-                state: NikiThinkingOrbState.from(agentState: appModel.agentState),
+                state: appModel.orbState,
                 size: size,
                 accentHex: appModel.orbAccentHex,
                 speed: calm ? (appModel.speaking ? 0.6 : 0.46) : (appModel.speaking ? 1.2 : 1),
@@ -649,7 +649,7 @@ private struct OrbPanel: View {
         .overlay(alignment: .bottomTrailing) { marcaDeReconocido }
         .overlay(alignment: .top) { avisoDeGesto }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Estado de Niki: \(NikiThinkingOrbState.from(agentState: appModel.agentState).label)")
+        .accessibilityLabel("Estado de Niki: \(appModel.orbState.label)")
     }
 
     /// Qué gesto entendió, un segundo y medio.

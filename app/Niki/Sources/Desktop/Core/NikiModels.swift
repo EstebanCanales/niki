@@ -269,6 +269,7 @@ struct NikiRuntimeConnectionPatch: Codable {
 
 struct NikiRuntimeAgentPatch: Codable {
     let state: NikiAgentVisualState?
+    let orbState: NikiThinkingOrbState?
     let model: String?
     let channel: String?
     let currentTask: String?

@@ -159,6 +159,14 @@ check(
     !NikiNotchCompanionPresentation.resting.usesIntermediatePeek,
     "Niki no abre un vistazo cuando está en reposo"
 )
+check(
+    NikiNotchCompanionApproval.visibleChoices(["once", "deny", "always"]) == ["once", "deny"],
+    "el companion limita las aprobaciones rápidas a dos decisiones"
+)
+check(
+    NikiNotchCompanionApproval.visibleChoices([]).isEmpty,
+    "el companion no inventa acciones de aprobación"
+)
 
 for state in NikiThinkingOrbState.allCases {
     for size: CGFloat in [20, 64] {

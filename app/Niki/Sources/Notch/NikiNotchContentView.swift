@@ -76,12 +76,16 @@ struct NikiNotchContentView: View {
         if inCall { return 214 }
         switch coordinator.currentView {
         case .home:
-            return companionPresentation.showsActivityTicker ? 248 : 216
+            return (companionPresentation.showsActivityTicker ? 248 : 216) + quickApprovalHeight
         case .utils:
-            return companionPresentation.showsActivityTicker ? 290 : 258
+            return (companionPresentation.showsActivityTicker ? 290 : 258) + quickApprovalHeight
         case .shelf:
-            return companionPresentation.showsActivityTicker ? 302 : 270
+            return (companionPresentation.showsActivityTicker ? 302 : 270) + quickApprovalHeight
         }
+    }
+
+    private var quickApprovalHeight: CGFloat {
+        appModel.pendingApprovals.isEmpty ? 0 : 40
     }
 
     private var missionStateLabel: String {
@@ -152,6 +156,15 @@ struct NikiNotchContentView: View {
                                     title: missionStateLabel,
                                     detail: companionActivityDetail
                                 )
+                            }
+
+                            if let approval = appModel.pendingApprovals.first {
+                                NikiCompanionApprovalActions(
+                                    approval: approval,
+                                    busy: appModel.approvalActionBusyID == approval.id
+                                ) { choice in
+                                    Task { await appModel.respondToApproval(approval, choice: choice) }
+                                }
                             }
                         }
 
@@ -796,6 +809,73 @@ private struct NikiCompanionActivityTicker: View {
 
     private var fallbackDetail: String {
         presentation == .needsAttention ? "Revisa lo que Niki necesita." : "Niki está trabajando en tu solicitud."
+    }
+}
+
+private struct NikiCompanionApprovalActions: View {
+    let approval: NikiRuntimeApprovalRequest
+    let busy: Bool
+    let choose: (String) -> Void
+
+    private var choices: [String] {
+        NikiNotchCompanionApproval.visibleChoices(approval.choices)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.raised.fill")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(Color(red: 1, green: 0.50, blue: 0.45))
+
+            Text("Requiere tu decisión")
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.76))
+
+            Spacer(minLength: 0)
+
+            ForEach(choices, id: \.self) { choice in
+                Button {
+                    choose(choice)
+                } label: {
+                    Text(label(for: choice))
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(choice == "deny" ? Color(red: 1, green: 0.57, blue: 0.53) : Color.black.opacity(0.82))
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(buttonBackground(for: choice), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .opacity(busy ? 0.50 : 1)
+            }
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 32)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color(red: 1, green: 0.36, blue: 0.31).opacity(0.07))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(Color(red: 1, green: 0.42, blue: 0.38).opacity(0.24), lineWidth: 1)
+                )
+        )
+        .accessibilityElement(children: .contain)
+    }
+
+    private func label(for choice: String) -> String {
+        switch choice {
+        case "once": return "Permitir"
+        case "deny": return "Rechazar"
+        case "session": return "Sesión"
+        case "always": return "Siempre"
+        default: return choice.capitalized
+        }
+    }
+
+    private func buttonBackground(for choice: String) -> Color {
+        choice == "deny"
+            ? Color(red: 1, green: 0.32, blue: 0.28).opacity(0.14)
+            : Color.white.opacity(0.88)
     }
 }
 

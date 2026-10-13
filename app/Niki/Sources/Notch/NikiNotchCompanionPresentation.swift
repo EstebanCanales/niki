@@ -36,3 +36,9 @@ enum NikiNotchCompanionPresentation: Equatable {
         return .resting
     }
 }
+
+enum NikiNotchCompanionApproval {
+    static func visibleChoices(_ choices: [String]) -> [String] {
+        Array(choices.prefix(2))
+    }
+}

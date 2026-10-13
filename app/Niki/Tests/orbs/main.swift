@@ -140,6 +140,14 @@ check(
     !NikiNotchCompanionPresentation.resting.showsActivityTicker,
     "el companion en reposo no añade ruido visual"
 )
+check(
+    NikiNotchCompanionPresentation.active.usesIntermediatePeek,
+    "el trabajo activo pasa primero por un vistazo del notch"
+)
+check(
+    !NikiNotchCompanionPresentation.resting.usesIntermediatePeek,
+    "Niki no abre un vistazo cuando está en reposo"
+)
 
 for state in NikiThinkingOrbState.allCases {
     for size: CGFloat in [20, 64] {

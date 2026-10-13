@@ -13,6 +13,10 @@ enum NikiNotchCompanionPresentation: Equatable {
         self != .resting
     }
 
+    var usesIntermediatePeek: Bool {
+        self != .resting
+    }
+
     static func resolve(
         orbState: NikiThinkingOrbState,
         voiceRecording: Bool,

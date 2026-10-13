@@ -23,6 +23,7 @@ struct NikiNotchContentView: View {
     @FocusState private var promptFocused: Bool
     @State private var hoverTask: Task<Void, Never>?
     @State private var isHovering = false
+    @State private var companionPeek = false
     @State private var prompt = ""
 
     private let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.82, blendDuration: 0)
@@ -106,9 +107,19 @@ struct NikiNotchContentView: View {
 
     private var currentNotchShape: NotchShape {
         NotchShape(
-            topCornerRadius: vm.notchState == .open ? cornerRadiusInsets.opened.top : cornerRadiusInsets.closed.top,
-            bottomCornerRadius: vm.notchState == .open ? cornerRadiusInsets.opened.bottom : cornerRadiusInsets.closed.bottom
+            topCornerRadius: isExpandedSurface ? cornerRadiusInsets.opened.top : cornerRadiusInsets.closed.top,
+            bottomCornerRadius: isExpandedSurface ? cornerRadiusInsets.opened.bottom : cornerRadiusInsets.closed.bottom
         )
+    }
+
+    private var isExpandedSurface: Bool {
+        vm.notchState == .open || isPeeking
+    }
+
+    private var isPeeking: Bool {
+        vm.notchState == .closed
+            && companionPeek
+            && companionPresentation.usesIntermediatePeek
     }
 
     var body: some View {
@@ -150,22 +161,33 @@ struct NikiNotchContentView: View {
                     .frame(maxWidth: .infinity, alignment: .top)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 } else {
-                    ClosedNotchHandle(
-                        state: missionStateLabel,
-                        voiceActive: appModel.voiceRecording || appModel.voiceProcessing || appModel.speaking || appModel.sttLabActive,
-                        presentation: companionPresentation,
-                        cutoutWidth: vm.closedNotchSize.width,
-                        inCall: showsClosedCallIndicator,
-                        audioLevel: appModel.audioLevel,
-                        sideWidth: Self.closedIndicatorWidth
-                    )
-                    .padding(.top, showsClosedCallIndicator ? 0 : 8)
-                    .transition(.opacity)
+                    if isPeeking {
+                        NikiCompanionPeek(
+                            presentation: companionPresentation,
+                            title: missionStateLabel,
+                            detail: appModel.runtimeSummary
+                        )
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    } else {
+                        ClosedNotchHandle(
+                            state: missionStateLabel,
+                            voiceActive: appModel.voiceRecording || appModel.voiceProcessing || appModel.speaking || appModel.sttLabActive,
+                            presentation: companionPresentation,
+                            cutoutWidth: vm.closedNotchSize.width,
+                            inCall: showsClosedCallIndicator,
+                            audioLevel: appModel.audioLevel,
+                            sideWidth: Self.closedIndicatorWidth
+                        )
+                        .padding(.top, showsClosedCallIndicator ? 0 : 8)
+                        .transition(.opacity)
+                    }
                 }
             }
             .frame(
-                width: vm.notchState == .open ? openNotchWidth : closedSurfaceWidth,
-                height: vm.notchState == .open ? openSurfaceHeight : max(vm.closedNotchSize.height, 28)
+                width: vm.notchState == .open ? openNotchWidth : (isPeeking ? 300 : closedSurfaceWidth),
+                height: vm.notchState == .open ? openSurfaceHeight : (isPeeking ? 54 : max(vm.closedNotchSize.height, 28))
             )
             .clipShape(currentNotchShape)
             .shadow(color: .black.opacity(0.66), radius: 18, y: 10)
@@ -174,6 +196,7 @@ struct NikiNotchContentView: View {
                 handleHover(hovering)
             }
             .animation(vm.notchState == .open ? openAnimation : closeAnimation, value: vm.notchState)
+            .animation(.spring(response: 0.32, dampingFraction: 0.88), value: companionPeek)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 8)
@@ -499,15 +522,34 @@ struct NikiNotchContentView: View {
         hoverTask?.cancel()
 
         if hovering {
-            vm.open()
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(90))
+            guard vm.notchState != .open else {
                 promptFocused = true
+                return
+            }
+
+            if companionPresentation.usesIntermediatePeek {
+                companionPeek = true
+                hoverTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(420))
+                    guard !Task.isCancelled, isHovering else { return }
+                    companionPeek = false
+                    vm.open()
+                    try? await Task.sleep(for: .milliseconds(90))
+                    guard !Task.isCancelled, isHovering else { return }
+                    promptFocused = true
+                }
+            } else {
+                vm.open()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(90))
+                    promptFocused = true
+                }
             }
         } else {
             hoverTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(120))
                 guard !Task.isCancelled, !isHovering else { return }
+                companionPeek = false
                 promptFocused = false
                 vm.close()
             }
@@ -572,6 +614,43 @@ private struct ClosedNotchHandle: View {
                         radius: 3 + 5 * level)
                 .animation(.easeOut(duration: 0.12), value: audioLevel)
         }
+    }
+}
+
+private struct NikiCompanionPeek: View {
+    let presentation: NikiNotchCompanionPresentation
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            NikiCompanionPresenceDot(presentation: presentation)
+                .frame(width: 18, height: 18)
+                .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.9))
+                Text(detail.isEmpty ? fallbackDetail : detail)
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.46))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white.opacity(0.34))
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Vista previa de Niki: \(title). \(detail.isEmpty ? fallbackDetail : detail)")
+    }
+
+    private var fallbackDetail: String {
+        presentation == .needsAttention ? "Niki necesita una decisión." : "Niki está trabajando en tu solicitud."
     }
 }
 

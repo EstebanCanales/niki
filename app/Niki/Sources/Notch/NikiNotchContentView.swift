@@ -75,11 +75,11 @@ struct NikiNotchContentView: View {
         if inCall { return 214 }
         switch coordinator.currentView {
         case .home:
-            return 216
+            return companionPresentation.showsActivityTicker ? 248 : 216
         case .utils:
-            return 258
+            return companionPresentation.showsActivityTicker ? 290 : 258
         case .shelf:
-            return 270
+            return companionPresentation.showsActivityTicker ? 302 : 270
         }
     }
 
@@ -90,6 +90,18 @@ struct NikiNotchContentView: View {
         if !appModel.voiceError.isEmpty { return "Error" }
         if appModel.agentState == .error { return "Necesita atención" }
         return appModel.orbState.label
+    }
+
+    /// El notch acompaña a la app: nunca sustituye su navegación ni sus modos dedicados.
+    /// Esta señal solo regula cuánto se deja ver la actividad de Niki en la superficie.
+    private var companionPresentation: NikiNotchCompanionPresentation {
+        NikiNotchCompanionPresentation.resolve(
+            orbState: appModel.orbState,
+            voiceRecording: appModel.voiceRecording,
+            voiceProcessing: appModel.voiceProcessing,
+            speaking: appModel.speaking,
+            hasError: !appModel.voiceError.isEmpty || appModel.agentState == .error
+        )
     }
 
     private var currentNotchShape: NotchShape {
@@ -111,8 +123,17 @@ struct NikiNotchContentView: View {
                             NotchTopBar(
                                 state: missionStateLabel,
                                 fileCount: appModel.chatAttachments.count,
-                                voiceActive: appModel.voiceRecording || appModel.voiceProcessing || appModel.speaking || appModel.sttLabActive
+                                voiceActive: appModel.voiceRecording || appModel.voiceProcessing || appModel.speaking || appModel.sttLabActive,
+                                presentation: companionPresentation
                             )
+
+                            if companionPresentation.showsActivityTicker {
+                                NikiCompanionActivityTicker(
+                                    presentation: companionPresentation,
+                                    title: missionStateLabel,
+                                    detail: appModel.runtimeSummary
+                                )
+                            }
                         }
 
                         tabContent
@@ -132,6 +153,7 @@ struct NikiNotchContentView: View {
                     ClosedNotchHandle(
                         state: missionStateLabel,
                         voiceActive: appModel.voiceRecording || appModel.voiceProcessing || appModel.speaking || appModel.sttLabActive,
+                        presentation: companionPresentation,
                         cutoutWidth: vm.closedNotchSize.width,
                         inCall: showsClosedCallIndicator,
                         audioLevel: appModel.audioLevel,
@@ -174,13 +196,24 @@ struct NikiNotchContentView: View {
 
             RadialGradient(
                 colors: [
-                    Color.white.opacity(0.028),
+                    companionGlow,
                     Color.clear
                 ],
                 center: .top,
                 startRadius: 6,
                 endRadius: 220
             )
+        }
+    }
+
+    private var companionGlow: Color {
+        switch companionPresentation {
+        case .resting:
+            return Color.white.opacity(0.028)
+        case .active:
+            return Color(red: 0.38, green: 0.78, blue: 1).opacity(0.075)
+        case .needsAttention:
+            return Color(red: 1, green: 0.40, blue: 0.36).opacity(0.10)
         }
     }
 
@@ -485,6 +518,7 @@ struct NikiNotchContentView: View {
 private struct ClosedNotchHandle: View {
     let state: String
     let voiceActive: Bool
+    let presentation: NikiNotchCompanionPresentation
     /// Ancho del recorte físico. Se reserva en el centro para que el indicador quede
     /// *al lado* de la cámara y no encima (donde sería invisible en una Mac con notch).
     var cutoutWidth: CGFloat = 0
@@ -501,16 +535,25 @@ private struct ClosedNotchHandle: View {
                 callIndicator.frame(width: sideWidth)
             }
             .padding(.vertical, 6)
-        } else if voiceActive {
+        } else if voiceActive || presentation != .resting {
             // Invisible when closed — blends with hardware notch (black on black)
             // Show a subtle glow only when voice is active
             Circle()
-                .fill(Color(red: 0.46, green: 0.88, blue: 1).opacity(0.72))
+                .fill(indicatorColor.opacity(0.72))
                 .frame(width: 6, height: 6)
-                .shadow(color: Color(red: 0.46, green: 0.88, blue: 1).opacity(0.9), radius: 10)
+                .shadow(color: indicatorColor.opacity(0.9), radius: 10)
                 .padding(.vertical, 8)
         } else {
             Color.clear
+        }
+    }
+
+    private var indicatorColor: Color {
+        switch presentation {
+        case .needsAttention:
+            return Color(red: 1, green: 0.43, blue: 0.40)
+        case .resting, .active:
+            return Color(red: 0.46, green: 0.88, blue: 1)
         }
     }
 
@@ -536,13 +579,18 @@ private struct NotchTopBar: View {
     let state: String
     let fileCount: Int
     let voiceActive: Bool
+    let presentation: NikiNotchCompanionPresentation
 
     var body: some View {
-        HStack(spacing: 12) {
-            TabSelectionView()
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Spacer(minLength: 8)
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                TabSelectionView()
+                Rectangle()
+                    .fill(Color.white.opacity(0.09))
+                    .frame(width: 1, height: 14)
+                NikiCompanionPresenceDot(presentation: presentation)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
                 if fileCount > 0 {
@@ -557,6 +605,15 @@ private struct NotchTopBar: View {
             }
         }
         .frame(height: 28)
+        .padding(.horizontal, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.black.opacity(0.28))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.white.opacity(0.055), lineWidth: 1)
+                )
+        )
     }
 
     private var statusTint: Color {
@@ -564,6 +621,94 @@ private struct NotchTopBar: View {
         if state == "Pensando" { return Color(red: 0.58, green: 0.77, blue: 1) }
         if state == "Error" { return Color(red: 1, green: 0.42, blue: 0.42) }
         return Color.white.opacity(0.74)
+    }
+}
+
+private struct NikiCompanionPresenceDot: View {
+    let presentation: NikiNotchCompanionPresentation
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: presentation == .needsAttention ? 7 : 5, height: presentation == .needsAttention ? 7 : 5)
+            .shadow(color: color.opacity(presentation == .resting ? 0 : 0.72), radius: 5)
+            .accessibilityLabel(accessibilityLabel)
+            .animation(.easeOut(duration: 0.18), value: presentation)
+    }
+
+    private var color: Color {
+        switch presentation {
+        case .resting:
+            return Color.white.opacity(0.28)
+        case .active:
+            return Color(red: 0.46, green: 0.88, blue: 1)
+        case .needsAttention:
+            return Color(red: 1, green: 0.43, blue: 0.40)
+        }
+    }
+
+    private var accessibilityLabel: String {
+        switch presentation {
+        case .resting:
+            return "Niki está disponible"
+        case .active:
+            return "Niki está trabajando"
+        case .needsAttention:
+            return "Niki necesita atención"
+        }
+    }
+}
+
+private struct NikiCompanionActivityTicker: View {
+    let presentation: NikiNotchCompanionPresentation
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 16, height: 16)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.86))
+                Text(detail.isEmpty ? fallbackDetail : detail)
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.42))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.white.opacity(0.025))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(tint.opacity(0.14), lineWidth: 1)
+                )
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Actividad de Niki: \(title). \(detail.isEmpty ? fallbackDetail : detail)")
+    }
+
+    private var icon: String {
+        presentation == .needsAttention ? "exclamationmark" : "sparkle"
+    }
+
+    private var tint: Color {
+        presentation == .needsAttention
+            ? Color(red: 1, green: 0.43, blue: 0.40)
+            : Color(red: 0.46, green: 0.88, blue: 1)
+    }
+
+    private var fallbackDetail: String {
+        presentation == .needsAttention ? "Revisa lo que Niki necesita." : "Niki está trabajando en tu solicitud."
     }
 }
 

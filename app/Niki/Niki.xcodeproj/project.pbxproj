@@ -85,6 +85,7 @@
 		6642E4BE90FBF23C7C763980 /* ApplicationRelauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7097FE91B253C12E2F21194F /* ApplicationRelauncher.swift */; };
 		6A8CD345EAF4384D9EE57AD5 /* OpenNotchHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33F1D2AE25A99F129BF2F0A /* OpenNotchHUD.swift */; };
 		6B339114DEDA5FC3916AAD43 /* CGSSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6C645056A5748BF2984C74 /* CGSSpace.swift */; };
+		6C3A41002E948C001D01640E /* NikiNotchCompanionPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6893789D53406A8542DD48C /* NikiNotchCompanionPresentation.swift */; };
 		6C67F4E3DFB8D746FFD0A56A /* Collections in Frameworks */ = {isa = PBXBuildFile; productRef = 3FF93EC194652753DBF4BA1D /* Collections */; };
 		6DB695A22698BC9FF9778550 /* CalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74B292D5861628CF838C779B /* CalendarManager.swift */; };
 		6E7BE18DE63CD6F3C483D3DA /* NikiSessionsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDCC08FC267E9C48F4FD6E8 /* NikiSessionsPanel.swift */; };
@@ -377,6 +378,7 @@
 		C5308EA3E44C1FDCDB2960E6 /* NikiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiModels.swift; sourceTree = "<group>"; };
 		C57931C596AA120B49A57E0E /* NotchRegistroDeCara.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchRegistroDeCara.swift; sourceTree = "<group>"; };
 		C5B5121DBF4A74C95E4FE4C7 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
+		C6893789D53406A8542DD48C /* NikiNotchCompanionPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikiNotchCompanionPresentation.swift; sourceTree = "<group>"; };
 		C75E2F1811008849FEC3C197 /* drop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = drop.swift; sourceTree = "<group>"; };
 		CA02AAB33DD4C9B04F2FE3D1 /* LottieAnimationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LottieAnimationView.swift; sourceTree = "<group>"; };
 		CA0CA95676B67FAF2FA4D3D0 /* YouTubeMusicNetworking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeMusicNetworking.swift; sourceTree = "<group>"; };
@@ -716,6 +718,7 @@
 				A76CEBD108A5DF79B49512E5 /* Localizable.xcstrings */,
 				4EFE1C4764B4F8CE1E08FF7C /* Niki.entitlements */,
 				A67103B23B48D16C8A008854 /* niki.m4a */,
+				C6893789D53406A8542DD48C /* NikiNotchCompanionPresentation.swift */,
 				3F0C44FE268AFFF1C3A058DC /* NikiNotchContentView.swift */,
 				D100502F51B2FF27EB5F399A /* NikiNotchCoordinator.swift */,
 				DFDB3627630D181E327D06C5 /* NikiNotchShellView.swift */,
@@ -1225,6 +1228,7 @@
 				F3AECAE99B2C40D028796286 /* NikiMcpPanel.swift in Sources */,
 				5FFEF81897423789B4951001 /* NikiModeIndicator.swift in Sources */,
 				7609D8B0F021EBC6A2AB29C2 /* NikiModels.swift in Sources */,
+				6C3A41002E948C001D01640E /* NikiNotchCompanionPresentation.swift in Sources */,
 				574DF5783A751E85E9A345FE /* NikiNotchContentView.swift in Sources */,
 				A719132F5A16A0547E59F93E /* NikiNotchCoordinator.swift in Sources */,
 				A6CBE7C0ED413F7BDD926888 /* NikiNotchHeader.swift in Sources */,

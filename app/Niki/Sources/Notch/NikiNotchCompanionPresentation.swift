@@ -1,0 +1,33 @@
+import Foundation
+
+/// La presencia del companion es independiente de la navegación de Niki.
+///
+/// La app mantiene su chat, memoria, tareas y modos dedicados; el notch solo
+/// decide cuánta señal visual merece el trabajo que ya está ocurriendo.
+enum NikiNotchCompanionPresentation: Equatable {
+    case resting
+    case active
+    case needsAttention
+
+    var showsActivityTicker: Bool {
+        self != .resting
+    }
+
+    static func resolve(
+        orbState: NikiThinkingOrbState,
+        voiceRecording: Bool,
+        voiceProcessing: Bool,
+        speaking: Bool,
+        hasError: Bool
+    ) -> Self {
+        if hasError {
+            return .needsAttention
+        }
+
+        if voiceRecording || voiceProcessing || speaking || orbState != .breathing {
+            return .active
+        }
+
+        return .resting
+    }
+}

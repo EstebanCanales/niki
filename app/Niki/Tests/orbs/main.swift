@@ -102,6 +102,45 @@ for (event, expected) in runtimeEvents {
 let geometries = NikiThinkingOrbState.allCases.map { NikiOrbConfig.kind(for: $0).rawValue }
 check(Set(geometries).count == 9, "cada estado tiene geometría propia")
 
+check(
+    NikiNotchCompanionPresentation.resolve(
+        orbState: .breathing,
+        voiceRecording: false,
+        voiceProcessing: false,
+        speaking: false,
+        hasError: false
+    ) == .resting,
+    "el companion descansa cuando Niki está tranquila"
+)
+check(
+    NikiNotchCompanionPresentation.resolve(
+        orbState: .searching,
+        voiceRecording: false,
+        voiceProcessing: false,
+        speaking: false,
+        hasError: false
+    ) == .active,
+    "el companion muestra actividad sin reemplazar la app"
+)
+check(
+    NikiNotchCompanionPresentation.resolve(
+        orbState: .working,
+        voiceRecording: false,
+        voiceProcessing: false,
+        speaking: false,
+        hasError: true
+    ) == .needsAttention,
+    "el companion prioriza una atención requerida"
+)
+check(
+    NikiNotchCompanionPresentation.active.showsActivityTicker,
+    "el trabajo activo habilita una línea de actividad"
+)
+check(
+    !NikiNotchCompanionPresentation.resting.showsActivityTicker,
+    "el companion en reposo no añade ruido visual"
+)
+
 for state in NikiThinkingOrbState.allCases {
     for size: CGFloat in [20, 64] {
         let kind = NikiOrbConfig.kind(for: state)

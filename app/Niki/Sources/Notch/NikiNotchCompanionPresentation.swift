@@ -22,9 +22,10 @@ enum NikiNotchCompanionPresentation: Equatable {
         voiceRecording: Bool,
         voiceProcessing: Bool,
         speaking: Bool,
-        hasError: Bool
+        hasError: Bool,
+        needsApproval: Bool = false
     ) -> Self {
-        if hasError {
+        if hasError || needsApproval {
             return .needsAttention
         }
 

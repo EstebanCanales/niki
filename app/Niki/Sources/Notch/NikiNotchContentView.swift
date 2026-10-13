@@ -101,8 +101,16 @@ struct NikiNotchContentView: View {
             voiceRecording: appModel.voiceRecording,
             voiceProcessing: appModel.voiceProcessing,
             speaking: appModel.speaking,
-            hasError: !appModel.voiceError.isEmpty || appModel.agentState == .error
+            hasError: !appModel.voiceError.isEmpty || appModel.agentState == .error,
+            needsApproval: !appModel.pendingApprovals.isEmpty
         )
+    }
+
+    private var companionActivityDetail: String {
+        if let approval = appModel.pendingApprovals.first {
+            return approval.title
+        }
+        return appModel.runtimeSummary
     }
 
     private var currentNotchShape: NotchShape {
@@ -142,7 +150,7 @@ struct NikiNotchContentView: View {
                                 NikiCompanionActivityTicker(
                                     presentation: companionPresentation,
                                     title: missionStateLabel,
-                                    detail: appModel.runtimeSummary
+                                    detail: companionActivityDetail
                                 )
                             }
                         }
@@ -165,7 +173,7 @@ struct NikiNotchContentView: View {
                         NikiCompanionPeek(
                             presentation: companionPresentation,
                             title: missionStateLabel,
-                            detail: appModel.runtimeSummary
+                            detail: companionActivityDetail
                         )
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)

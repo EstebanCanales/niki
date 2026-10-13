@@ -133,6 +133,17 @@ check(
     "el companion prioriza una atención requerida"
 )
 check(
+    NikiNotchCompanionPresentation.resolve(
+        orbState: .breathing,
+        voiceRecording: false,
+        voiceProcessing: false,
+        speaking: false,
+        hasError: false,
+        needsApproval: true
+    ) == .needsAttention,
+    "una aprobación pendiente pide atención en el companion"
+)
+check(
     NikiNotchCompanionPresentation.active.showsActivityTicker,
     "el trabajo activo habilita una línea de actividad"
 )

@@ -33,11 +33,11 @@ export function orbStateForRuntimeEvent(eventType: string): RuntimeOrbState | nu
   if (has("error", "failed", "failure", "cancelled", "canceled")) return null;
   if (has("search", "lookup", "retriev", "browser", "browse", "web.", "web_")) return "searching";
   if (has("memory", "context", "merge", "compact", "recall", "synthesi")) return "weaving";
+  if (has("connect", "pairing", "syncing", ".sync", "sync_")) return "connecting";
   if (has("tool", "action", "execute", "command", "computer")) return "working";
   if (has("response", "delta", "token", "speech", "tts", "message.partial")) return "composing";
   if (has("completed", "finished", "success", "done")) return "shaping";
   if (has("queued", "started", "planning", "reasoning", "solving")) return "solving";
-  if (has("connect", "pairing", "syncing")) return "connecting";
   return null;
 }
 

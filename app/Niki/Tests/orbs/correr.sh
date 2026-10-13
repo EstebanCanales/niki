@@ -9,8 +9,9 @@ swiftc \
   -O \
   -o /tmp/niki-orbs \
   main.swift \
+  ../../Sources/Desktop/Core/NikiModels.swift \
   ../../Sources/Desktop/Core/NikiOrbState.swift \
+  ../../Sources/Desktop/Core/NikiOperatorContracts.swift \
   ../../Sources/Desktop/Components/NikiOrbGeometry.swift
 
 /tmp/niki-orbs
-

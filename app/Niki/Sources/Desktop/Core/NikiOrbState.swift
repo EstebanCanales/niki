@@ -76,6 +76,9 @@ enum NikiThinkingOrbState: String, CaseIterable, Codable, Equatable {
         if containsAny(event, ["memory", "context", "merge", "compact", "recall", "synthesi"]) {
             return .weaving
         }
+        if containsAny(event, ["connect", "pairing", "syncing", ".sync", "sync_"]) {
+            return .connecting
+        }
         if containsAny(event, ["tool", "action", "execute", "command", "computer"]) {
             return .working
         }
@@ -87,9 +90,6 @@ enum NikiThinkingOrbState: String, CaseIterable, Codable, Equatable {
         }
         if containsAny(event, ["queued", "started", "planning", "reasoning", "solving"]) {
             return .solving
-        }
-        if containsAny(event, ["connect", "pairing", "syncing"]) {
-            return .connecting
         }
         return nil
     }

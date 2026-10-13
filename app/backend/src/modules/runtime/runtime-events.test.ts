@@ -134,6 +134,9 @@ test("orb state routing gives every runtime phase a truthful animation", () => {
   assert.equal(orbStateForRuntimeEvent("response.delta"), "composing");
   assert.equal(orbStateForRuntimeEvent("run.completed"), "shaping");
   assert.equal(orbStateForRuntimeEvent("run.started"), "solving");
+  assert.equal(orbStateForRuntimeEvent("service.connecting.started"), "connecting");
+  assert.equal(orbStateForRuntimeEvent("service.connection.completed"), "connecting");
+  assert.equal(orbStateForRuntimeEvent("tool.connect.started"), "connecting");
   assert.equal(orbStateForRuntimeEvent("run.failed"), null);
 });
 

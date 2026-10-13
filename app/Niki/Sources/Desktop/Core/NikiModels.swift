@@ -269,11 +269,24 @@ struct NikiRuntimeConnectionPatch: Codable {
 
 struct NikiRuntimeAgentPatch: Codable {
     let state: NikiAgentVisualState?
-    let orbState: NikiThinkingOrbState?
+    private let orbStateValue: String?
     let model: String?
     let channel: String?
     let currentTask: String?
     let summary: String?
+
+    var orbState: NikiThinkingOrbState? {
+        orbStateValue.flatMap(NikiThinkingOrbState.init(rawValue:))
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case state
+        case orbStateValue = "orbState"
+        case model
+        case channel
+        case currentTask
+        case summary
+    }
 }
 
 struct NikiRuntimePatch: Codable {

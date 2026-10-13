@@ -1,18 +1,6 @@
 import CoreGraphics
 import Foundation
 
-// El test compila el contrato puro sin cargar todo AppKit/NikiAppModel.
-enum NikiAgentVisualState: String {
-    case idle
-    case listening
-    case thinking
-    case acting
-    case speaking
-    case success
-    case warning
-    case error
-}
-
 private var failures = 0
 
 private func check(_ condition: @autoclosure () -> Bool, _ message: String) {
@@ -65,6 +53,28 @@ for (legacy, expected) in compatibility {
     )
 }
 
+let decoder = JSONDecoder()
+let knownPatch = try? decoder.decode(
+    NikiRuntimeAgentPatch.self,
+    from: Data(#"{"state":"thinking","orbState":"searching"}"#.utf8)
+)
+check(knownPatch?.orbState == .searching, "decodifica una fase conocida")
+
+let missingPatch = try? decoder.decode(
+    NikiRuntimeAgentPatch.self,
+    from: Data(#"{"state":"acting"}"#.utf8)
+)
+check(missingPatch?.orbState == nil, "tolera orbState ausente")
+
+let unknownPatch = try? decoder.decode(
+    NikiRuntimeAgentPatch.self,
+    from: Data(#"{"state":"thinking","orbState":"future_phase"}"#.utf8)
+)
+check(
+    unknownPatch != nil && unknownPatch?.orbState == nil,
+    "tolera orbState desconocido sin perder el parche"
+)
+
 let runtimeEvents: [(String, NikiThinkingOrbState?)] = [
     ("tool.search.started", .searching),
     ("tool.web_lookup.completed", .searching),
@@ -76,6 +86,9 @@ let runtimeEvents: [(String, NikiThinkingOrbState?)] = [
     ("run.completed", .shaping),
     ("run.queued", .solving),
     ("run.started", .solving),
+    ("service.connecting.started", .connecting),
+    ("service.connection.completed", .connecting),
+    ("tool.connect.started", .connecting),
     ("run.failed", nil),
     ("runtime.error", nil),
 ]
@@ -113,4 +126,3 @@ if failures == 0 {
 
 print("\n\(failures) FALLOS")
 exit(1)
-

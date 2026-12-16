@@ -11,6 +11,9 @@ struct ChatLine: Identifiable {
 
 @MainActor final class NikiModel: NSObject, ObservableObject {
     @Published var lines: [ChatLine] = []
+    /// Lo que pediste que Hestia recuerde ("recordá que…"). Se guarda en la Mac.
+    @Published var memoryNotes: [String] = []
+    private let memory = ChatMemory.standard
     @Published var input = ""
     @Published var busy = false
     @Published private(set) var liveReply = ""
@@ -137,9 +140,8 @@ struct ChatLine: Identifiable {
         request.httpMethod = "POST"
         request.timeoutInterval = 45
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "model": name, "prompt": "", "stream": false, "keep_alive": "5m",
-        ])
+        // Misma ventana y mismo keep_alive que la charla: si cambian, Ollama recarga el modelo.
+        request.httpBody = try? JSONSerialization.data(withJSONObject: OllamaChat.warmBody(model: name))
         warmingModel = name
         defer { warmingModel = nil }
         if let (_, response) = try? await URLSession.shared.data(for: request),
@@ -159,6 +161,25 @@ struct ChatLine: Identifiable {
         readTextReplies = UserDefaults.standard.bool(forKey: "niki.readTextReplies")
         if let saved = UserDefaults.standard.string(forKey: "niki.voiceStyle"),
            let style = VoiceStyle(rawValue: saved) { voiceStyle = style }
+        lines = memory.loadConversation().map { ChatLine(role: $0.role, text: $0.text, sources: $0.sources) }
+        memoryNotes = memory.loadNotes()
+    }
+
+    /// Guarda la charla en la Mac para que siga ahí al volver a abrir Hestia.
+    private func persistConversation() {
+        memory.saveConversation(lines.map { ChatMemory.SavedLine(role: $0.role, text: $0.text, sources: $0.sources) })
+    }
+
+    func newConversation() {
+        guard !busy else { return }
+        lines = []
+        error = nil
+        persistConversation()
+    }
+
+    func forgetNotes() {
+        memoryNotes = []
+        memory.saveNotes([])
     }
 
     func speakText(_ text: String) {
@@ -297,6 +318,7 @@ struct ChatLine: Identifiable {
             spokenLineID = line.id
             lines.append(line)
         }
+        persistConversation()
     }
 
     func send(_ value: String? = nil, speak: Bool = false, trace: VoiceTurnTrace? = nil) {
@@ -305,6 +327,11 @@ struct ChatLine: Identifiable {
         lines.append(ChatLine(role: "user", text: message))
         input = ""
         error = nil
+        if let note = ChatMemory.noteToRemember(in: message) {
+            memoryNotes = ChatMemory.capped(memoryNotes.filter { $0 != note } + [note])
+            memory.saveNotes(memoryNotes)
+        }
+        persistConversation()
         if let day = CalendarRequest.date(for: message) {
             trace?.dispatch(.calendar)
             trace?.finish(.calendar)
@@ -335,6 +362,7 @@ struct ChatLine: Identifiable {
                     approval = nil
                     busy = false
                     liveReply = ""
+                    persistConversation()
                     sendPendingVoice()
                 }
             }
@@ -343,7 +371,8 @@ struct ChatLine: Identifiable {
                 let streamSpokenReply = speak && bridge == nil
                 var speechChunks = SpeechChunks()
                 if let hermes = bridge {
-                    let history = wantsWeb ? [] : lines.map { ["role": $0.role, "content": $0.text] }
+                    // La charla ahora se guarda entre aperturas; a Hermes le llegan los últimos 40 mensajes.
+                    let history = wantsWeb ? [] : lines.suffix(40).map { ["role": $0.role, "content": $0.text] }
                     answer = try await hermes.reply(input: message, messages: history, sessionID: sessionID, voice: speak, webSearch: wantsWeb) { [weak self] approval in
                         guard let self, !Task.isCancelled else { return }
                         self.approval = approval
@@ -359,29 +388,32 @@ struct ChatLine: Identifiable {
                     }
                 } else {
                 let model = self.model
-                var request = URLRequest(url: base.appendingPathComponent("v1/chat/completions"))
+                // Con Ollama en la Mac se usa su API nativa, que deja pedir la ventana de
+                // contexto. Con otro servidor compatible con OpenAI se sigue usando /v1.
+                let native = usesLocalOllama
+                var request = URLRequest(url: native ? base.appending(path: "api/chat") : base.appendingPathComponent("v1/chat/completions"))
                 request.httpMethod = "POST"
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 if let key = ProcessInfo.processInfo.environment["NIKI_AI_API_KEY"], !key.isEmpty {
                     request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
                 }
-                let persona = HestiaPersona.bundled.instructions(model: model, romantic: romanticTone, voice: speak)
-                // Phi has a short context. Preserve the current question and trim only older turns.
-                var history = Array(lines.suffix(20))
-                if model.hasPrefix("dolphin-phi") {
-                    var characters = history.reduce(0) { $0 + $1.text.utf8.count }
-                    while characters > 3_200 && history.count > 1 {
-                        characters -= history.removeFirst().text.utf8.count
-                    }
-                    if history.count > 1 && history.first?.role == "assistant" { history.removeFirst() }
-                }
+                let maxTokens = speak ? 150 : 500
+                let persona = ([HestiaPersona.bundled.instructions(model: model, romantic: romanticTone, voice: speak)]
+                    + [ChatMemory.instructions(for: memoryNotes)].compactMap { $0 }).joined(separator: "\n\n")
+                // Entra todo lo que cabe en la ventana, empezando por lo más reciente y
+                // siempre con la pregunta actual, en vez de un número fijo de mensajes.
+                let budget = LocalHistory.characterBudget(
+                    contextLength: OllamaChat.contextLength(for: model), maxTokens: maxTokens,
+                    systemCharacters: persona.utf8.count)
+                let history = LocalHistory.trim(lines.map { (role: $0.role, text: $0.text) }, budget: budget)
                 let messages = [["role": "system", "content": persona]] + history.map { ["role": $0.role, "content": $0.text] }
                 request.timeoutInterval = 120
-                request.httpBody = try JSONSerialization.data(withJSONObject: [
-                    "model": model, "messages": messages, "stream": true, "max_tokens": speak ? 150 : 500,
-                ])
+                request.httpBody = try JSONSerialization.data(withJSONObject: native
+                    ? OllamaChat.body(model: model, messages: messages, maxTokens: maxTokens)
+                    : ["model": model, "messages": messages, "stream": true, "max_tokens": maxTokens])
                 let (bytes, response) = try await URLSession.shared.bytes(for: request)
-                guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.mimeType == "text/event-stream" else {
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      native || http.mimeType == "text/event-stream" else {
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     throw Failure.message("El modelo local no pudo abrir la respuesta (HTTP \(status)).")
                 }
@@ -390,7 +422,7 @@ struct ChatLine: Identifiable {
                 var paint = StreamPaint()
                 for try await line in bytes.lines {
                     try Task.checkCancellation()
-                    let event = try ChatStream.decode(line)
+                    let event = try native ? OllamaChat.decode(line) : ChatStream.decode(line)
                     if event == .done {
                         complete = true
                         break
@@ -815,6 +847,11 @@ struct ContentView: View {
                             Picker("Voz", selection: $model.voiceStyle) {
                                 ForEach(VoiceStyle.allCases) { style in Text(style.title).tag(style) }
                             }
+                            Divider()
+                            Button("Nueva conversación") { model.newConversation() }
+                                .disabled(model.busy || model.lines.isEmpty)
+                            Button("Olvidar lo que te pedí recordar (\(model.memoryNotes.count))") { model.forgetNotes() }
+                                .disabled(model.memoryNotes.isEmpty)
                         } label: {
                             Image(systemName: "waveform")
                         }.menuStyle(.borderlessButton).menuIndicator(.hidden)

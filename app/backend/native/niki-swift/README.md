@@ -6,6 +6,14 @@ La conversación local usa Dolphin Phi mientras Dolphin 3 no esté instalado. En
 
 Para mostrar el interruptor de Hermes, lanzá el ejecutable con `NIKI_BRIDGE_URL` (el puente NestJS en 127.0.0.1) y `NIKI_BRIDGE_API_KEY` en su entorno. El backend debe tener la misma clave y apuntar al Hermes dedicado de Niki, por defecto en el puerto 8643. Las herramientas disponibles las controla Hermes. Las solicitudes de aprobación se muestran en el turno que las originó. Ollama sigue disponible mediante el interruptor.
 
+## Memoria y contexto
+
+Con Ollama en la Mac, la charla local usa su API nativa (`/api/chat`) y pide la ventana de contexto explícita: 8K para Dolphin 3 y Llama, 2K para Phi. Antes iba por `/v1/chat/completions`, donde Ollama usaba su ventana por defecto y tiraba en silencio los mensajes más viejos. El historial se recorta antes de mandarlo, empezando por lo más reciente y siempre con la pregunta actual. Con otro servidor (`NIKI_AI_URL`, por ejemplo llama.cpp) se sigue usando `/v1`.
+
+La conversación se guarda en `~/Library/Application Support/Niki/conversacion.json` (los últimos 200 mensajes) y sigue ahí al volver a abrir Hestia. Si empezás un mensaje con «recordá que…», «acordate de que…» o «remember that…», lo que sigue queda en `recuerdos.json` y se suma a las instrucciones del modelo local. El menú de voz tiene **Nueva conversación** y **Olvidar lo que te pedí recordar**. Nada de esto sale de la Mac.
+
+Para comparar los modelos locales en charlas de varios turnos, con Ollama abierto, `npm run memoria-local` desde `app/backend`. Con `-- --comparar-ventana` corre también con la ventana vieja de 2K, para ver la diferencia. Las pruebas de esta parte se compilan con `swiftc -parse-as-library tests/LocalMemoryTests.swift LocalChat.swift ChatMemory.swift ChatStream.swift -o /tmp/memoria && /tmp/memoria`.
+
 Para medir la calidad tal como la ve Hestia, con el backend y el Hermes dedicado corriendo, `npm run calidad -- --swift` desde `app/backend`.
 
 ## Ajuste local

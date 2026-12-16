@@ -21,6 +21,10 @@ Lo que hace hoy:
 - Ajustes (⌘,): modelo principal y proveedor, modo de control de la Mac (preguntar antes
   de lo delicado o solo mirar; queda guardado aunque reinicies), voz, clave local y
   borrar el historial.
+- Velocidad: las preguntas simples (charla o conocimiento general, sin tu Mac, tu
+  memoria ni internet) las contesta un modelo rápido y se marcan "Respuesta rápida". Si
+  el modelo rápido ve que no puede, pasa solo al agente. Se apaga en Ajustes > Velocidad.
+  Al pasar el mouse por el tiempo de una respuesta se ve cuánto tardó cada etapa.
 - Estado del backend y del modelo arriba; si falta la clave, la pide.
 - Atajos: Enter envía, Shift+Enter salto de línea, Esc detiene o cancela, ⌘N conversación
   nueva, ⌘K historial, ⌘, ajustes, ⌥ Espacio (mantener) para hablar.

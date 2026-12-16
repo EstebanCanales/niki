@@ -14,6 +14,7 @@ import { existsSync, readFileSync, watchFile, writeFileSync, unwatchFile, type S
 import { homedir } from "node:os";
 
 import type { ChatRequestDto } from "../../wrapper/wrapper.types";
+import { elegirRuta, esEscalada, esfuerzoParaTurno, MARCA_ESCALAR, MedidorTurno } from "./turn-speed";
 import type { NikiPersonaProfile } from "../../domain/contracts";
 import { AppConfigService } from "../common/app-config.service";
 import {
@@ -865,6 +866,9 @@ export class RuntimeService implements OnModuleDestroy {
     channel: string,
     /** Etapa 5: si este turno puede dejar rastro. Ver `decidirTurno`. */
     puedeEscribir: boolean,
+    /** "texto" es la ruta rápida de la ventana: puede escalar al agente. */
+    modo: "voz" | "texto" = "voz",
+    medidor: MedidorTurno = new MedidorTurno(),
   ): Promise<boolean> {
     const history = (body.messages ?? [])
       .slice(0, -1)
@@ -877,6 +881,8 @@ export class RuntimeService implements OnModuleDestroy {
 
     let wrote = false;
     let full = "";
+    // Cómo se llama esta ruta en la consola, el estado del orbe y el dataset.
+    const etiqueta = modo === "texto" ? "rapida" : "voz";
     const empezo = Date.now();
 
     try {
@@ -884,22 +890,53 @@ export class RuntimeService implements OnModuleDestroy {
         agent: {
           state: "thinking",
           orbState: "solving",
-          model: "voz",
-          channel: "Niki app -> voz",
+          model: etiqueta,
+          channel: `Niki app -> ${etiqueta}`,
           currentTask: "Respondiendo",
           summary: input.slice(0, 180),
         },
       });
 
-      for await (const delta of this.voiceRuntime.stream(input, history)) {
+      const generador =
+        modo === "texto" ? this.voiceRuntime.streamTexto(input, history) : this.voiceRuntime.stream(input, history);
+      // En texto, el modelo rápido puede decir que no puede contestando solo la marca de
+      // escalar. Por eso lo primero se retiene hasta saber si es la marca: si lo es, no se
+      // escribió nada y el turno sigue por Hermes sin que se note el intento.
+      let retenido = "";
+      let decidido = modo === "voz";
+      for await (const delta of generador) {
         if (res.writableEnded) break;
+        if (!decidido) {
+          retenido += delta;
+          const veredicto = esEscalada(retenido);
+          if (veredicto === "falta") continue;
+          if (veredicto === "si") {
+            this.logger.log(`[texto] la ruta rápida escaló al agente (${MARCA_ESCALAR})`);
+            return false;
+          }
+          decidido = true;
+          medidor.marcar("primer_token");
+          wrote = true;
+          full += retenido;
+          res.write(toOpenAiStyleChunk(retenido));
+          continue;
+        }
+        medidor.marcar("primer_token");
         wrote = true;
         full += delta;
         res.write(toOpenAiStyleChunk(delta));
       }
+      // Una respuesta entera más corta que la marca que no era la marca.
+      if (!decidido && retenido.trim() && esEscalada(retenido) !== "si") {
+        medidor.marcar("primer_token");
+        wrote = true;
+        full += retenido;
+        res.write(toOpenAiStyleChunk(retenido));
+      }
 
       if (!wrote) return false;
 
+      this.cerrarMedicion(res, channel, sessionId, modo === "texto" ? "rapida" : "voz", medidor);
       res.write("data: [DONE]\n\n");
       res.end();
 
@@ -913,8 +950,8 @@ export class RuntimeService implements OnModuleDestroy {
           agent: {
             state: "idle",
             orbState: "shaping",
-            model: "voz",
-            channel: "Niki app -> voz",
+            model: etiqueta,
+            channel: `Niki app -> ${etiqueta}`,
             currentTask: "",
             summary: full.slice(0, 180),
           },
@@ -934,15 +971,15 @@ export class RuntimeService implements OnModuleDestroy {
         channel,
         input,
         reply: full,
-        model: "voz",
+        model: etiqueta,
         latencyMs: Date.now() - empezo,
       });
       this.broadcastPatch({
         agent: {
           state: "idle",
           orbState: "shaping",
-          model: "voz",
-          channel: "Niki app -> voz",
+          model: etiqueta,
+          channel: `Niki app -> ${etiqueta}`,
           currentTask: "",
           summary: full.slice(0, 180),
         },
@@ -952,8 +989,8 @@ export class RuntimeService implements OnModuleDestroy {
       this.broadcastEvent(
         "success",
         "voz",
-        "voz.turno",
-        "Turno de voz contestado",
+        modo === "texto" ? "rapida.turno" : "voz.turno",
+        modo === "texto" ? "Turno de texto contestado por la ruta rápida" : "Turno de voz contestado",
         `${Date.now() - empezo} ms`,
         `dijiste: ${input}\n\ncontestó: ${full}`,
       );
@@ -965,7 +1002,7 @@ export class RuntimeService implements OnModuleDestroy {
         "error",
         "voz",
         "voz.error",
-        "La ruta rápida de voz falló",
+        modo === "texto" ? "La ruta rápida de texto falló" : "La ruta rápida de voz falló",
         wrote ? "ya había empezado a hablar" : "cayendo al agente completo",
         message,
       );
@@ -1047,6 +1084,7 @@ export class RuntimeService implements OnModuleDestroy {
   async proxyChatStream(req: Request, res: Response, body: ChatRequestDto) {
     const input = String(body.input ?? body.messages?.at(-1)?.content ?? "").trim();
     if (!input) throw new BadRequestException("input is required");
+    const medidor = new MedidorTurno();
 
     const userId = actingUserIdFrom(req);
     const correlationId = correlationIdFrom(req);
@@ -1121,6 +1159,7 @@ export class RuntimeService implements OnModuleDestroy {
       this.conversationContext.getPersonaProfile(userId),
       this.conversationContext.buildRuntimeContext(userId, sessionId, channel),
     ]);
+    medidor.marcar("contexto");
 
     // Guardar hechos explícitos es una escritura que nadie lee en esta respuesta:
     // esperarla solo retrasaba el primer token. Y no se hace si el turno no es suyo: lo
@@ -1184,12 +1223,30 @@ export class RuntimeService implements OnModuleDestroy {
       this.voiceRuntime.isEnabled() &&
       !this.voiceRuntime.needsFullAgent(input)
     ) {
-      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir);
+      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "voz", medidor);
       if (handled) return;
       // Si la ruta rápida falló antes de escribir nada, se cae a Hermes sin que se note.
       // Para el dataset sí se anota: ese turno era más difícil de lo que parecía.
       if (puedeEscribir) this.turnRecorder.signal(sessionId, "cayo-al-agente");
     }
+
+    // Ruta rápida de texto: una pregunta de charla o de conocimiento general en la
+    // ventana no necesita al agente. Ver turn-speed.ts para qué cuenta como simple.
+    const pideHerramientas = this.voiceRuntime.needsFullAgent(input);
+    const ruta = elegirRuta({
+      channel,
+      input,
+      conImagen: Boolean(body.imagen),
+      rapidaPermitida: body.rapida,
+      rapidaDisponible: this.voiceRuntime.isEnabled(),
+      pideHerramientas,
+    });
+    if (ruta === "rapida") {
+      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "texto", medidor);
+      if (handled) return;
+      if (puedeEscribir) this.turnRecorder.signal(sessionId, "cayo-al-agente");
+    }
+    const reasoningEffort = esfuerzoParaTurno(input, pideHerramientas);
 
     this.broadcastEvent("info", "runtime", "runtime.chat.request", "Hermes request started", input.slice(0, 180));
     const runtimeConfig = this.resolveRuntimeConfig();
@@ -1281,6 +1338,9 @@ export class RuntimeService implements OnModuleDestroy {
               : undefined,
           input: construirEntrada(latestMessage?.content ?? input, body.imagen),
           session_id: sessionId,
+          // Menos razonamiento para un turno corto de un paso. Hermes lo valida y, si no
+          // lo reconoce, usa el de config.yaml.
+          reasoning_effort: reasoningEffort,
           conversation_history: conversationHistory.length > 0 ? conversationHistory : undefined,
           instructions: `${buildNikiRuntimeInstructions(channel, runtimeContext)} ${buildNikiPersonaInstructions(personaProfile)}`,
           metadata: {
@@ -1301,6 +1361,7 @@ export class RuntimeService implements OnModuleDestroy {
         throw new Error("Hermes did not return a run id.");
       }
       nativeRunId = runId;
+      medidor.marcar("run");
       this.logger.log(
         `[runtime] [${correlationId}] run created id=${runId} payload=${JSON.stringify(
           summarizeHermesPayloadShape(runPayload),
@@ -1335,6 +1396,7 @@ export class RuntimeService implements OnModuleDestroy {
 
       for await (const packet of this.readSsePackets(eventsRes.body)) {
         if (res.writableEnded || hermesAbort.signal.aborted) break;
+        medidor.marcar("primer_evento");
         const parsed = this.parseHermesPacket(packet);
         const eventType = parsed.eventType;
         if (runtimeConfig.diagnosticsEnabled) {
@@ -1413,6 +1475,7 @@ export class RuntimeService implements OnModuleDestroy {
           lastRelevantPayload = parsed.data;
         }
         if (this.shouldEmitHermesText(eventType, fullText, delta)) {
+          medidor.marcar("primer_token");
           fullText += delta;
           hermesWrite(toOpenAiStyleChunk(delta));
           this.broadcastPatch({
@@ -1505,8 +1568,36 @@ export class RuntimeService implements OnModuleDestroy {
       );
     }
 
+    this.cerrarMedicion(res, channel, correlationId, "agente", medidor, reasoningEffort);
     hermesWrite("data: [DONE]\n\n");
     if (!res.writableEnded) res.end();
+  }
+
+  /**
+   * Cierra la medición del turno: una línea en el log, un evento en la consola y, para la
+   * ventana, un cuadro con los tiempos antes del [DONE]. Solo la ventana lo recibe en el
+   * stream: los otros clientes leen cuadros de OpenAI y no hace falta sorprenderlos.
+   */
+  private cerrarMedicion(
+    res: Response,
+    channel: string,
+    correlationId: string,
+    ruta: "agente" | "rapida" | "voz",
+    medidor: MedidorTurno,
+    razonamiento?: string,
+  ) {
+    medidor.marcar("total");
+    const linea = medidor.linea();
+    const detalle = razonamiento ? `${linea} razonamiento=${razonamiento}` : linea;
+    this.logger.log(`[runtime] [${correlationId}] tiempos ruta=${ruta} ${detalle}`);
+    this.broadcastEvent("info", "runtime", "runtime.tiempos", `Turno por ${ruta}`, detalle);
+    if (channel === "niki-desktop" && !res.writableEnded) {
+      try {
+        res.write(toSseData({ niki_tiempos: { ruta, razonamiento: razonamiento ?? null, etapas: medidor.resumen() } }));
+      } catch {
+        /* cliente desconectado */
+      }
+    }
   }
 
   private async emitInitialRuntimeState(res: Response) {

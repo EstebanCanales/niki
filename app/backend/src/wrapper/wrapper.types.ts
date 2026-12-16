@@ -19,6 +19,11 @@ export type ChatRequestDto = {
    * modelo; todo lo que se guarda sigue siendo el texto.
    */
   imagen?: string;
+  /**
+   * El ajuste "Respuestas rápidas" de la ventana. `false` manda todo al agente aunque la
+   * pregunta sea simple. Sin el campo, la ruta rápida queda prendida.
+   */
+  rapida?: boolean;
 };
 
 export type RuntimeCapabilityStateDto = "hidden" | "disabled" | "flagged" | "beta" | "ready";

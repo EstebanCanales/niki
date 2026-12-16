@@ -3,6 +3,7 @@
 import { SpeechChunker, speakable } from "./speech.js";
 import { ConversationStore, relativeTime } from "./conversations.js";
 import { VoiceRecorder, micErrorMessage } from "./recorder.js";
+import { FramePainter, describirTiempos } from "./timing.js";
 
 const $ = (id) => document.getElementById(id);
 const app = document.querySelector(".app");
@@ -38,6 +39,7 @@ const ui = {
   setModeNote: $("set-mode-note"),
   setVoice: $("set-voice"),
   setAutosend: $("set-autosend"),
+  setRapida: $("set-rapida"),
   setKey: $("set-key"),
   setClearHistory: $("set-clear-history"),
 };
@@ -54,6 +56,7 @@ const state = {
   events: null,
   approvals: new Map(),
   autosend: localStorage.getItem("niki.autosend") !== "0",
+  rapida: localStorage.getItem("niki.rapida") !== "0",
   listening: false,
 };
 
@@ -302,6 +305,14 @@ async function send(text) {
   const started = performance.now();
   let firstToken = 0;
   let raw = "";
+  let tiempos = null;
+  // El texto se vuelve a dibujar como mucho una vez por cuadro. Antes se re-armaba todo
+  // el markdown con cada pedacito que llegaba, y en una respuesta larga eso son cientos
+  // de veces por segundo para algo que la pantalla muestra 60.
+  const pintar = new FramePainter(() => {
+    bubble.innerHTML = renderMarkdown(raw.replace(STATUS_RE, "").replace(/\[\[[^\]]*$/, "").trim());
+    scrollDown();
+  });
   const speaker = state.voice ? new Speaker() : null;
   const chunker = speaker ? new SpeechChunker() : null;
   state.abort = new AbortController();
@@ -315,6 +326,7 @@ async function send(text) {
         channel: "niki-desktop",
         input: text,
         messages: state.history,
+        rapida: state.rapida,
       }),
       signal: state.abort.signal,
     });
@@ -344,6 +356,10 @@ async function send(text) {
         } catch {
           continue;
         }
+        if (payload.niki_tiempos) {
+          tiempos = payload.niki_tiempos;
+          continue;
+        }
         if (payload.error) throw new Error(String(payload.error));
         const delta = payload?.choices?.[0]?.delta?.content;
         if (!delta) continue;
@@ -353,19 +369,20 @@ async function send(text) {
         }
         raw += delta;
         // Mientras llega, una marca interna a medio escribir ("[[exe") tampoco se muestra.
-        bubble.innerHTML = renderMarkdown(raw.replace(STATUS_RE, "").replace(/\[\[[^\]]*$/, "").trim());
-        scrollDown();
+        pintar.pedir();
         if (chunker) for (const c of chunker.push(speakable(delta))) speaker.say(c);
       }
     }
     if (chunker) for (const c of chunker.finish()) speaker.say(c);
+    pintar.ya();
 
     const visible = raw.replace(STATUS_RE, "").trim();
     if (!visible) throw new Error("Niki no recibió texto de respuesta.");
     state.history.push({ role: "assistant", content: visible });
-    finishMessage(li, visible, raw, started, firstToken);
+    finishMessage(li, visible, raw, started, firstToken, tiempos);
     saveConversation();
   } catch (error) {
+    pintar.cancelar();
     if (error.name === "AbortError") {
       const visible = raw.replace(STATUS_RE, "").trim();
       if (visible) state.history.push({ role: "assistant", content: visible });
@@ -389,7 +406,7 @@ async function send(text) {
   }
 }
 
-function finishMessage(li, visible, raw, started, firstToken) {
+function finishMessage(li, visible, raw, started, firstToken, tiempos) {
   const extras = document.createElement("div");
   extras.className = "tools";
   for (const [, code] of raw.matchAll(STATUS_RE)) {
@@ -404,6 +421,15 @@ function finishMessage(li, visible, raw, started, firstToken) {
   const total = ((performance.now() - started) / 1000).toFixed(1);
   const ttft = firstToken ? ((firstToken - started) / 1000).toFixed(1) : null;
   timing.textContent = ttft ? `primera palabra ${ttft} s · total ${total} s` : `${total} s`;
+  if (tiempos?.ruta === "rapida") {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = "Respuesta rápida";
+    chip.title = "La contestó el modelo rápido, sin herramientas.";
+    extras.append(chip);
+  }
+  const detalle = describirTiempos(tiempos);
+  if (detalle) timing.title = detalle;
   extras.append(timing);
 
   const actions = document.createElement("div");
@@ -841,6 +867,7 @@ let providers = [];
 async function openSettings() {
   ui.setVoice.checked = state.voice;
   ui.setAutosend.checked = state.autosend;
+  ui.setRapida.checked = state.rapida;
   ui.setModelNote.textContent = "Cargando…";
   ui.setModeNote.textContent = "";
   if (!ui.settings.open) ui.settings.showModal();
@@ -919,6 +946,9 @@ ui.settings.addEventListener("change", async (e) => {
   } else if (t.id === "set-autosend") {
     state.autosend = t.checked;
     localStorage.setItem("niki.autosend", t.checked ? "1" : "0");
+  } else if (t.id === "set-rapida") {
+    state.rapida = t.checked;
+    localStorage.setItem("niki.rapida", t.checked ? "1" : "0");
   }
 });
 

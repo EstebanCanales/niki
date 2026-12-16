@@ -52,6 +52,24 @@ const VOICE_SYSTEM_PROMPT = [
   "Hablás español rioplatense, natural y sin solemnidad.",
 ].join(" ");
 
+/** Para texto se permite más largo que en voz: se puede hojear. */
+const MAX_TEXT_TOKENS = 700;
+
+/**
+ * La ruta rápida de texto. Mismo modelo que la voz, pero escrito: acá sí hay markdown y
+ * una respuesta puede tener un párrafo y una lista. Y si la pregunta resulta necesitar
+ * herramientas, memoria o datos del día, el modelo contesta solo la marca de escalar y
+ * el turno sigue por Hermes sin que se note el intento.
+ */
+const TEXT_SYSTEM_PROMPT = [
+  "Sos Niki, la asistente de Esteban. Estás contestando por escrito en la ventana de chat.",
+  "Respondé claro y al grano. Podés usar markdown simple cuando ayude, sin encabezados grandes.",
+  "No tenés herramientas, ni acceso a la Mac, ni a internet, ni a la memoria de Esteban, ni a la hora o la fecha.",
+  "Si para contestar bien hace falta algo de eso, o te piden hacer una acción, respondé exactamente [[escalar]] y nada más.",
+  "Si no sabés algo, decilo en una frase. No inventes datos ni finjas haber hecho algo.",
+  "Hablás español rioplatense, natural y sin solemnidad.",
+].join(" ");
+
 export type VoiceTurnMessage = { role: "user" | "assistant"; content: string };
 
 /**
@@ -118,9 +136,27 @@ export class NikiVoiceRuntimeService {
     history: VoiceTurnMessage[] = [],
     personaHint?: string,
   ): AsyncGenerator<string, void, unknown> {
-    const system = personaHint?.trim()
-      ? `${VOICE_SYSTEM_PROMPT} ${personaHint.trim()}`
-      : VOICE_SYSTEM_PROMPT;
+    yield* this.generar("voz", VOICE_SYSTEM_PROMPT, MAX_VOICE_TOKENS, input, history, personaHint);
+  }
+
+  /** La misma ruta rápida, para la ventana de texto. Ver `TEXT_SYSTEM_PROMPT`. */
+  async *streamTexto(
+    input: string,
+    history: VoiceTurnMessage[] = [],
+    personaHint?: string,
+  ): AsyncGenerator<string, void, unknown> {
+    yield* this.generar("texto", TEXT_SYSTEM_PROMPT, MAX_TEXT_TOKENS, input, history, personaHint);
+  }
+
+  private async *generar(
+    etiqueta: string,
+    prompt: string,
+    maxTokens: number,
+    input: string,
+    history: VoiceTurnMessage[],
+    personaHint?: string,
+  ): AsyncGenerator<string, void, unknown> {
+    const system = personaHint?.trim() ? `${prompt} ${personaHint.trim()}` : prompt;
 
     const messages = [
       { role: "system" as const, content: system },
@@ -135,7 +171,7 @@ export class NikiVoiceRuntimeService {
     const stream = await this.getClient().chat.completions.create({
       model: VOICE_MODEL,
       messages,
-      max_tokens: MAX_VOICE_TOKENS,
+      max_tokens: maxTokens,
       temperature: 0.6,
       stream: true,
     });
@@ -149,7 +185,7 @@ export class NikiVoiceRuntimeService {
     }
 
     this.logger.log(
-      `[voz] ruta rápida ttft=${firstTokenMs}ms total=${Math.round(performance.now() - startedAt)}ms chars=${chars}`,
+      `[${etiqueta}] ruta rápida ttft=${firstTokenMs}ms total=${Math.round(performance.now() - startedAt)}ms chars=${chars}`,
     );
   }
 }

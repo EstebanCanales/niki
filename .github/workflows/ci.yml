@@ -54,7 +54,9 @@ jobs:
 
   companion:
     name: Compañero (niki-rust)
-    runs-on: ubuntu-latest
+    # En ubuntu-latest el libclang nuevo genera bindings de whisper con tamaños rotos
+    # (E0080 en _IO_FILE). Con el libclang 18 de 24.04 compila igual que en local.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: app/niki-rust

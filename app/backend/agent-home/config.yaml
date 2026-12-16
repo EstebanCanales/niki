@@ -44,8 +44,9 @@ platform_toolsets:
 # Dónde trabaja el agente. Sin esto la herramienta terminal arranca en el home del
 # usuario y "leé package.json" contesta que no existe — parada fuera del proyecto.
 # El gateway puentea esta clave a TERMINAL_CWD (no ponerla en .env: avisa y la ignora).
+# NIKI_PROJECT_DIR lo pone el backend (la raíz del repo, o NIKI_AGENT_CWD si está).
 terminal:
-  cwd: /Users/estebancanales/Work/agente
+  cwd: ${NIKI_PROJECT_DIR}
 
 agent:
   max_turns: 20
@@ -85,8 +86,10 @@ agent:
 mcp_servers:
   niki:
     command: node
+    # El backend define NIKI_BACKEND_DIR al levantar el runtime, así que la ruta sirve en
+    # cualquier carpeta y en cualquier Mac. Antes era una ruta fija de una sola máquina.
     args:
-    - /Users/estebancanales/Work/agente/app/backend/scripts/mcp-niki.mjs
+    - ${NIKI_BACKEND_DIR}/scripts/mcp-niki.mjs
     enabled: true
 
 # Plugins. Vienen todos apagados de fábrica; el buscador es uno de ellos, y por eso

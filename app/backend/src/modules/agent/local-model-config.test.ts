@@ -26,3 +26,13 @@ test("el agente de la app tiene herramientas", () => {
   assert.match(apiServer, /-\s*terminal/);
   assert.match(apiServer, /-\s*file/);
 });
+
+test("la config no tiene rutas fijas de una sola Mac", () => {
+  const config = configSinComentarios();
+  assert.doesNotMatch(config, /\/Users\/[^/\s]+\//);
+  assert.match(config, /\$\{NIKI_BACKEND_DIR\}\/scripts\/mcp-niki\.mjs/);
+});
+
+test("la terminal del agente trabaja en la carpeta del proyecto que diga el backend", () => {
+  assert.match(configSinComentarios(), /terminal:\s*\n\s+cwd:\s*\$\{NIKI_PROJECT_DIR\}/);
+});

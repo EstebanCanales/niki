@@ -75,7 +75,8 @@ export type AgentRuntimeStatus = {
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..", "..");
 const RUNTIME_DIR = path.join(REPO_ROOT, "app", "agent-runtime");
-const AGENT_HOME = path.join(REPO_ROOT, "app", "backend", "agent-home");
+const BACKEND_DIR = path.join(REPO_ROOT, "app", "backend");
+const AGENT_HOME = path.join(BACKEND_DIR, "agent-home");
 
 /** Puerto propio. 8642 es el Hermes personal de Esteban y no lo tocamos. */
 const DEFAULT_PORT = 8643;
@@ -397,17 +398,22 @@ export class AgentRuntimeService implements OnModuleInit, OnModuleDestroy {
     // niega a arrancar ("Gateway already running") si lo encuentra. Tras un kill -9 el
     // lock queda huérfano y cada reintento moría con código 1 — un bucle de reinicios
     // cada 20s que igual respondía, porque una instancia sí había llegado a levantar.
+    const projectDir = process.env.NIKI_AGENT_CWD || REPO_ROOT;
     const proc = spawn(python, ["-m", "hermes_cli.main", "gateway", "run", "--replace"], {
       // El agente trabaja desde la raíz del proyecto, no desde el fuente del fork.
       // Con cwd en app/agent-runtime, "leé package.json" contestaba que no existe
       // porque estaba parado dentro del código de Hermes. El paquete está instalado
       // en modo editable, así que resuelve igual desde cualquier directorio.
-      cwd: process.env.NIKI_AGENT_CWD || REPO_ROOT,
+      cwd: projectDir,
       env: {
         ...process.env,
         // Todo el estado del agente vive dentro del proyecto. Es la línea que hace
         // cierto el "nada externo": sin esto volvería a escribir en ~/.hermes.
         HERMES_HOME: AGENT_HOME,
+        // config.yaml usa ${NIKI_BACKEND_DIR} para encontrar scripts/mcp-niki.mjs sin
+        // depender de dónde esté clonado el repo.
+        NIKI_BACKEND_DIR: BACKEND_DIR,
+        NIKI_PROJECT_DIR: projectDir,
         API_SERVER_ENABLED: "true",
         API_SERVER_HOST: "127.0.0.1",
         API_SERVER_PORT: String(this.port),

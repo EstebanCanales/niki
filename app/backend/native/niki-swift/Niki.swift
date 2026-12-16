@@ -6,6 +6,12 @@ struct ChatLine: Identifiable {
     let id = UUID()
     let role: String
     let text: String
+    /// Los pasos que dio el agente para esta respuesta.
+    var steps = AgentSteps()
+    /// Hermes terminó el turno sin errores ("Hecho y verificado").
+    var verified = false
+    /// La respuesta vino del botón "Pensar más".
+    var thoughtThrough = false
 }
 
 @MainActor final class NikiModel: NSObject, ObservableObject {
@@ -21,6 +27,7 @@ struct ChatLine: Identifiable {
     @Published var useHermes = false
     @Published private(set) var approval: HermesApproval?
     @Published private(set) var toolProgress: String?
+    @Published private(set) var liveSteps = AgentSteps()
     private let hermes = HermesBridge()
     private let sessionID = UUID().uuidString
     var canUseHermes: Bool { hermes != nil }
@@ -109,14 +116,20 @@ struct ChatLine: Identifiable {
         speaker.speak(utterance)
     }
 
-    func send(_ value: String? = nil, speak: Bool = false) {
+    /// Con `thinkMore` es el botón "Pensar más": la misma pregunta otra vez, por el agente
+    /// completo y con razonamiento alto. No se repite la pregunta en el chat; la respuesta
+    /// nueva queda debajo de la anterior, que sigue en el historial para que Hermes la revise.
+    func send(_ value: String? = nil, speak: Bool = false, thinkMore: Bool = false) {
         let message = (value ?? input).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty, !busy else { return }
-        lines.append(ChatLine(role: "user", text: message))
-        input = ""
+        if !thinkMore {
+            lines.append(ChatLine(role: "user", text: message))
+            input = ""
+        }
         error = nil
         busy = true
         liveReply = ""
+        liveSteps = AgentSteps()
         let generation = callGeneration
         isVoiceReply = speak
         replyTask = Task {
@@ -125,6 +138,7 @@ struct ChatLine: Identifiable {
                     replyTask = nil
                     approval = nil
                     toolProgress = nil
+                    liveSteps = AgentSteps()
                     busy = false
                     liveReply = ""
                     sendPendingVoice()
@@ -133,7 +147,7 @@ struct ChatLine: Identifiable {
             do {
                 let answer: String
                 if useHermes, let hermes {
-                    answer = try await hermes.reply(input: message, messages: lines.map { ["role": $0.role, "content": $0.text] }, sessionID: sessionID, voice: speak) { [weak self] approval in
+                    answer = try await hermes.reply(input: message, messages: lines.map { ["role": $0.role, "content": $0.text] }, sessionID: sessionID, voice: speak, thinkMore: thinkMore) { [weak self] approval in
                         guard let self, !Task.isCancelled else { return }
                         self.approval = approval
                         if approval != nil {
@@ -142,6 +156,8 @@ struct ChatLine: Identifiable {
                         }
                     } onProgress: { [weak self] progress in
                         if !Task.isCancelled { self?.toolProgress = progress }
+                    } onSteps: { [weak self] steps in
+                        if !Task.isCancelled { self?.liveSteps = steps }
                     } onText: { [weak self] partial in
                         if !Task.isCancelled { self?.liveReply = partial }
                     }
@@ -184,12 +200,10 @@ struct ChatLine: Identifiable {
                 }
                 try Task.checkCancellation()
                 guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.message("Hermes no devolvió una respuesta.") }
-                guard !answer.contains("[[exec_status:sin_acciones|hermes]]") else { throw Failure.message(answer.replacingOccurrences(of: "[[exec_status:sin_acciones|hermes]]", with: "").trimmingCharacters(in: .whitespacesAndNewlines)) }
-                let visibleAnswer = answer
-                    .replacingOccurrences(of: "[[exec_status:verificada|hermes]]", with: "")
-                    .replacingOccurrences(of: "[[exec_status:parcial|hermes]]", with: "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                lines.append(ChatLine(role: "assistant", text: visibleAnswer))
+                guard !answer.contains(ExecStatus.noActions) else { throw Failure.message(answer.replacingOccurrences(of: ExecStatus.noActions, with: "").trimmingCharacters(in: .whitespacesAndNewlines)) }
+                let visibleAnswer = ExecStatus.visible(answer)
+                lines.append(ChatLine(role: "assistant", text: visibleAnswer, steps: liveSteps,
+                                      verified: useHermes && ExecStatus.isVerified(answer), thoughtThrough: thinkMore))
                 if speak { speakText(visibleAnswer) }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
@@ -197,11 +211,19 @@ struct ChatLine: Identifiable {
         }
     }
 
+    /// El botón "Pensar más" de una respuesta: busca la pregunta que la originó.
+    func thinkMore(about line: ChatLine) {
+        guard useHermes, !busy, let index = lines.firstIndex(where: { $0.id == line.id }),
+              let question = lines[..<index].last(where: { $0.role == "user" })?.text else { return }
+        send(question, thinkMore: true)
+    }
+
     func stopReply() {
         replyTask?.cancel()
         replyTask = nil
         approval = nil
         toolProgress = nil
+        liveSteps = AgentSteps()
         busy = false
         liveReply = ""
     }
@@ -489,6 +511,13 @@ struct ContentView: View {
                                             Text(line.role == "user" ? "Tú" : "Niki").font(.caption.weight(.semibold)).foregroundStyle(line.role == "user" ? Color.secondary : Color.pink)
                                             Spacer()
                                             if line.role == "assistant" {
+                                                if model.useHermes && !line.thoughtThrough {
+                                                    Button { model.thinkMore(about: line) } label: { Image(systemName: "brain").font(.caption) }
+                                                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                                                        .disabled(model.busy)
+                                                        .help("Pensar más: rehacer esta respuesta con el agente completo")
+                                                        .accessibilityLabel("Pensar más")
+                                                }
                                                 Button { model.speakText(line.text) } label: { Image(systemName: "speaker.wave.2").font(.caption) }
                                                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Escuchar respuesta")
                                             }
@@ -498,7 +527,20 @@ struct ContentView: View {
                                             } label: { Image(systemName: "document.on.document").font(.caption) }
                                                 .buttonStyle(.plain).foregroundStyle(.secondary).help("Copiar mensaje")
                                         }
+                                        if !line.steps.isEmpty {
+                                            DisclosureGroup {
+                                                StepsView(steps: line.steps)
+                                            } label: {
+                                                Text(line.steps.summary).font(.caption).foregroundStyle(.secondary)
+                                            }
+                                        }
                                         Text(line.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                                        if line.verified || line.thoughtThrough {
+                                            HStack(spacing: 6) {
+                                                if line.thoughtThrough { Chip(text: "Pensado a fondo", symbol: "brain") }
+                                                if line.verified { Chip(text: "Hecho y verificado", symbol: "checkmark.seal") }
+                                            }
+                                        }
                                     }.id(line.id)
                                 }
                                 if let approval = model.approval {
@@ -522,6 +564,9 @@ struct ContentView: View {
                                         .padding(10)
                                         .background(.pink.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                                 }
+                                if model.busy && !model.liveSteps.isEmpty {
+                                    StepsView(steps: model.liveSteps)
+                                }
                                 if !model.liveReply.isEmpty {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text("Niki").font(.caption.weight(.semibold)).foregroundStyle(.pink)
@@ -531,7 +576,7 @@ struct ContentView: View {
                                 if model.busy && model.liveReply.isEmpty {
                                     HStack {
                                         ProgressView().controlSize(.small)
-                                        if let progress = model.toolProgress { Text(progress).font(.caption) }
+                                        if model.liveSteps.isEmpty, let progress = model.toolProgress { Text(progress).font(.caption) }
                                         Button("Detener") { model.stopReply() }
                                     }
                                 }
@@ -565,6 +610,41 @@ struct ContentView: View {
             .onChange(of: model.error) { _, _ in model.resizePanel?(model.expanded, model.inCall) }
     }
 }
+/// Los pasos del agente, uno por línea, con un icono según cómo terminó.
+struct StepsView: View {
+    let steps: AgentSteps
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(steps.items) { step in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    switch step.state {
+                    case .running: ProgressView().controlSize(.mini)
+                    case .done: Image(systemName: "checkmark").foregroundStyle(.green)
+                    case .failed: Image(systemName: "xmark").foregroundStyle(.red)
+                    }
+                    Text(step.line).lineLimit(1).truncationMode(.middle)
+                }.font(.caption).foregroundStyle(.secondary)
+                    .accessibilityElement(children: .combine)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Una marca chica debajo de una respuesta ("Hecho y verificado").
+struct Chip: View {
+    let text: String
+    let symbol: String
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(.primary.opacity(0.06), in: Capsule())
+    }
+}
+
 final class NikiPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }

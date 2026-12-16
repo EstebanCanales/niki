@@ -79,3 +79,11 @@ export function pasoDesdeEvento(eventType: string, data: unknown): PasoAgente | 
     ...(segundos !== undefined ? { segundos } : {}),
   };
 }
+
+/**
+ * Si un evento de Hermes cuenta como turno con error. `tool.completed` y `run.completed`
+ * no: son el cierre normal de cada herramienta y del turno.
+ */
+export function eventoConError(eventType: string): boolean {
+  return eventType.includes("error") || eventType.includes("failed");
+}

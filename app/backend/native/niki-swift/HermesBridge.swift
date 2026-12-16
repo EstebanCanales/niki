@@ -60,9 +60,9 @@ struct HermesBridge {
     }
 
     func reply(
-        input: String, messages: [[String: String]], sessionID: String, voice: Bool,
+        input: String, messages: [[String: String]], sessionID: String, voice: Bool, thinkMore: Bool = false,
         onApproval: (HermesApproval?) -> Void, onProgress: (String) -> Void,
-        onText: (String) -> Void
+        onSteps: (AgentSteps) -> Void, onText: (String) -> Void
     ) async throws -> String {
         let (health, healthResponse) = try await session.data(for: request("healthz"))
         guard (healthResponse as? HTTPURLResponse)?.statusCode == 200,
@@ -74,6 +74,8 @@ struct HermesBridge {
         let (bytes, response) = try await session.bytes(for: request("chat/stream", body: [
             "input": input, "messages": messages, "sessionId": sessionID,
             "channel": voice ? "niki-swift-voice" : "niki-swift",
+            // "Pensar más": la misma pregunta por el agente completo y con razonamiento alto.
+            "pensarMas": thinkMore,
         ]))
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.mimeType == "text/event-stream" else {
@@ -81,6 +83,7 @@ struct HermesBridge {
         }
         var answer = ""
         var complete = false
+        var steps = AgentSteps()
         for try await line in bytes.lines {
             guard line.hasPrefix("data:") else { continue }
             let value = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
@@ -90,6 +93,10 @@ struct HermesBridge {
             }
             let data = Data(value.utf8)
             guard let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            if steps.apply(event) {
+                onSteps(steps)
+                continue
+            }
             switch event["kind"] as? String {
             case "approval_request":
                 if let payload = event["payload"], JSONSerialization.isValidJSONObject(payload) {

@@ -8,6 +8,7 @@
 //   node scripts/probar-calidad.mjs
 //   node scripts/probar-calidad.mjs --comparar .niki/calidad/2026-12-16T02-50.json
 //   node scripts/probar-calidad.mjs --solo saludo,hora --sin-rapida
+//   node scripts/probar-calidad.mjs --swift   (mide como la app de Swift: todo por Hermes)
 //
 // Deja el resultado en .niki/calidad/<fecha>.json y un resumen legible al lado (.md).
 
@@ -36,20 +37,22 @@ function clave() {
 }
 
 /** Lo mismo que hace la ventana con el stream, sin DOM. */
-export async function preguntar(texto, { sinRapida = false, key = clave(), base = BASE } = {}) {
+export async function preguntar(texto, { sinRapida = false, canal = "niki-desktop", key = clave(), base = BASE } = {}) {
   const inicio = performance.now();
   const res = await fetch(`${base}/chat/stream`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(key ? { "x-niki-api-key": key } : {}) },
     body: JSON.stringify({
       sessionId: `niki-calidad-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      channel: "niki-desktop",
+      channel: canal,
       input: texto,
       messages: [{ role: "user", content: texto }],
       rapida: !sinRapida,
     }),
     signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
   });
+  if (res.status === 403) throw new Error("El backend rechazó a Swift: la clave no coincide con la del backend.");
+  if (res.status === 400 && canal !== "niki-desktop") throw new Error("Swift necesita el Hermes dedicado de Niki (NIKI_AGENT_PORT, por defecto 8643).");
   if (res.status === 401) throw new Error("El backend pidió la clave: falta .niki/api-key o NIKI_BACKEND_API_KEY.");
   if (!res.ok || !res.body) throw new Error(`El backend respondió HTTP ${res.status}.`);
 
@@ -179,14 +182,17 @@ async function main() {
   const { preguntas } = JSON.parse(readFileSync(join(AQUI, "preguntas-calidad.json"), "utf8"));
   const solo = argumento("--solo")?.split(",").map((x) => x.trim());
   const lista = solo ? preguntas.filter((p) => solo.includes(p.id)) : preguntas;
-  const sinRapida = process.argv.includes("--sin-rapida");
+  const swift = process.argv.includes("--swift");
+  // Swift nunca usa la ruta rápida: todo va a Hermes.
+  const sinRapida = swift || process.argv.includes("--sin-rapida");
+  const canal = swift ? "niki-swift" : "niki-desktop";
   const key = clave();
 
   const resultados = [];
   for (const [i, p] of lista.entries()) {
     process.stdout.write(`[${i + 1}/${lista.length}] ${p.id}… `);
     try {
-      const r = await preguntar(p.pregunta, { sinRapida, key });
+      const r = await preguntar(p.pregunta, { sinRapida, canal, key });
       const fila = { id: p.id, pregunta: p.pregunta, ruta_esperada: sinRapida ? "agente" : p.ruta, ...r };
       fila.senales = senales(fila);
       resultados.push(fila);
@@ -198,7 +204,7 @@ async function main() {
   }
 
   const fecha = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
-  const corrida = { fecha, base: BASE, sin_rapida: sinRapida, resumen: resumen(resultados), resultados };
+  const corrida = { fecha, base: BASE, canal, sin_rapida: sinRapida, resumen: resumen(resultados), resultados };
   const anteriorRuta = argumento("--comparar");
   const anterior = anteriorRuta ? JSON.parse(readFileSync(resolve(anteriorRuta), "utf8")) : null;
 

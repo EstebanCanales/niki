@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 app="$PWD/Niki.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "${TMPDIR:-/tmp}/niki-swift-module-cache"
-swiftc -module-cache-path "${TMPDIR:-/tmp}/niki-swift-module-cache" -parse-as-library Niki.swift LiveSpeech.swift VoiceEndpoint.swift HermesBridge.swift LocalTraining.swift ChatStream.swift WhisperDraft.swift NeuralVoice.swift -o "$app/Contents/MacOS/Niki" -framework SwiftUI -framework AppKit -framework AVFoundation -framework Speech
+swiftc -module-cache-path "${TMPDIR:-/tmp}/niki-swift-module-cache" -parse-as-library Niki.swift AgentSteps.swift LiveSpeech.swift VoiceEndpoint.swift HermesBridge.swift LocalTraining.swift ChatStream.swift WhisperDraft.swift NeuralVoice.swift -o "$app/Contents/MacOS/Niki" -framework SwiftUI -framework AppKit -framework AVFoundation -framework Speech
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

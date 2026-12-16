@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 
 import type { ChatRequestDto } from "../../wrapper/wrapper.types";
 import { elegirRuta, esEscalada, esfuerzoParaTurno, MARCA_ESCALAR, MedidorTurno, pistaPersonal } from "./turn-speed";
-import { pasoDesdeEvento } from "./pasos";
+import { eventoConError, pasoDesdeEvento } from "./pasos";
 import type { NikiPersonaProfile } from "../../domain/contracts";
 import { AppConfigService } from "../common/app-config.service";
 import {
@@ -1441,8 +1441,9 @@ export class RuntimeService implements OnModuleDestroy {
         if (nativeChannel && eventType.startsWith("tool.")) {
           hermesWrite(toSseData({ kind: "native_tool_progress", label }));
         }
-        // La ventana muestra en vivo qué está haciendo el agente ("Corriendo un comando").
-        if (channel === "niki-desktop") {
+        // La ventana y la app de Swift muestran en vivo qué está haciendo el agente
+        // ("Corriendo un comando"). Swift sigue recibiendo native_tool_progress por compatibilidad.
+        if (channel === "niki-desktop" || nativeChannel) {
           const paso = pasoDesdeEvento(eventType, parsed.data);
           if (paso) hermesWrite(toSseData({ niki_paso: paso }));
         }
@@ -1519,17 +1520,17 @@ export class RuntimeService implements OnModuleDestroy {
           });
         }
 
-        if (eventType.includes("completed") || eventType.includes("finished")) {
-          emittedStatus = true;
-        }
-
-        if (eventType.includes("error") || eventType.includes("failed")) {
+        // Antes "completed" también marcaba el turno como cerrado, y como cada herramienta
+        // manda tool.completed, casi nunca llegaba la marca de verificado. Solo un error la cambia.
+        if (!emittedStatus && eventoConError(eventType)) {
           emittedStatus = true;
           hermesWrite(toOpenAiStyleChunk(`\n\n[[exec_status:parcial|hermes]]`));
         }
       }
 
       if (!fullText.trim()) {
+        // Sin texto de Hermes no hay nada que dar por verificado.
+        emittedStatus = true;
         if (runtimeConfig.diagnosticsEnabled) {
           this.logger.warn(
             `[runtime] [${correlationId}] completed with empty fullText. lastPayload=${JSON.stringify(
@@ -1620,7 +1621,8 @@ export class RuntimeService implements OnModuleDestroy {
     const detalle = razonamiento ? `${linea} razonamiento=${razonamiento}` : linea;
     this.logger.log(`[runtime] [${correlationId}] tiempos ruta=${ruta} ${detalle}`);
     this.broadcastEvent("info", "runtime", "runtime.tiempos", `Turno por ${ruta}`, detalle);
-    if (channel === "niki-desktop" && !res.writableEnded) {
+    // La app de Swift ignora este cuadro; lo usa la prueba de calidad cuando mide como Swift.
+    if ((channel === "niki-desktop" || channel === "niki-swift" || channel === "niki-swift-voice") && !res.writableEnded) {
       try {
         res.write(toSseData({ niki_tiempos: { ruta, razonamiento: razonamiento ?? null, etapas: medidor.resumen() } }));
       } catch {

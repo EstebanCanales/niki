@@ -6,6 +6,16 @@ La conversación usa Llama 3.2 de 3B en Ollama y va mostrando el texto conforme 
 
 Para mostrar el interruptor de Hermes, lanzá el ejecutable con `NIKI_BRIDGE_URL` (el puente NestJS en 127.0.0.1) y `NIKI_BRIDGE_API_KEY` en su entorno. El backend debe tener la misma clave y apuntar al Hermes dedicado de Niki, por defecto en el puerto 8643. Las herramientas disponibles las controla Hermes. Las solicitudes de aprobación se muestran en el turno que las originó. Ollama sigue disponible mediante el interruptor.
 
+Con Hermes, mientras el agente trabaja se ven sus pasos en vivo (por ejemplo, "Corriendo un comando · git status"). Al terminar quedan plegados debajo de la respuesta, en "Hizo 2 pasos". Si el turno terminó sin errores, la respuesta lleva la marca **Hecho y verificado**. El icono del cerebro de cada respuesta es **Pensar más**: rehace la respuesta con el agente completo y razonamiento alto, y la nueva queda debajo con la marca **Pensado a fondo**. **Detener** corta la respuesta y también frena a Hermes.
+
+Para probar solo la lista de pasos, sin abrir la app:
+
+```sh
+swiftc -parse-as-library tests/AgentStepsTests.swift AgentSteps.swift -o /tmp/agent-steps-tests && /tmp/agent-steps-tests
+```
+
+Para medir la calidad tal como la ve Swift, con el backend y el Hermes dedicado corriendo, `npm run calidad -- --swift` desde `app/backend`.
+
 ## Ajuste local
 
 Prepara tres archivos JSONL nuevos y revisados, `train.jsonl`, `valid.jsonl` y `test.jsonl`, con objetos `{"messages":[{"role":"user","content":"…"},{"role":"assistant","content":"…"}]}`. Usa una carpeta dedicada fuera del repositorio. El script comprueba turnos duplicados entre particiones y solo lee esos tres archivos.

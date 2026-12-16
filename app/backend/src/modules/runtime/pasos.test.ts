@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { detallePaso, etiquetaHerramienta, pasoDesdeEvento } from "./pasos";
+import { detallePaso, etiquetaHerramienta, eventoConError, pasoDesdeEvento } from "./pasos";
 
 test("las herramientas se dicen en castellano", () => {
   assert.equal(etiquetaHerramienta("terminal"), "Corriendo un comando");
@@ -38,4 +38,12 @@ test("los eventos de Hermes se vuelven pasos", () => {
   assert.equal(pasoDesdeEvento("tool.started", { tool: "_thinking" }), null);
   assert.equal(pasoDesdeEvento("message.delta", { tool: "terminal" }), null);
   assert.equal(pasoDesdeEvento("tool.started", "no es objeto"), null);
+});
+
+test("cerrar una herramienta o el turno no es un error", () => {
+  assert.equal(eventoConError("tool.completed"), false);
+  assert.equal(eventoConError("run.completed"), false);
+  assert.equal(eventoConError("message.delta"), false);
+  assert.equal(eventoConError("run.failed"), true);
+  assert.equal(eventoConError("tool.error"), true);
 });

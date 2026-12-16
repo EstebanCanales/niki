@@ -848,6 +848,20 @@ class APIServerAdapter(BasePlatformAdapter):
     # Agent creation helper
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _import_agent_modules() -> None:
+        import run_agent  # noqa: F401
+        import model_tools  # noqa: F401
+
+    async def _prewarm_agent_imports(self) -> None:
+        """NIKI: importa el agente en segundo plano para que el primer turno no espere."""
+        started = time.time()
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, self._import_agent_modules)
+            logger.info("[%s] agente precargado en %.2fs", self.name, time.time() - started)
+        except Exception as exc:  # no es fatal: el primer turno lo importa igual
+            logger.debug("[%s] no se pudo precargar el agente: %s", self.name, exc)
+
     def _create_agent(
         self,
         ephemeral_system_prompt: Optional[str] = None,
@@ -857,6 +871,7 @@ class APIServerAdapter(BasePlatformAdapter):
         tool_start_callback=None,
         tool_complete_callback=None,
         gateway_session_key: Optional[str] = None,
+        reasoning_effort: Optional[str] = None,
     ) -> Any:
         """
         Create an AIAgent instance using the gateway's runtime config.
@@ -879,6 +894,15 @@ class APIServerAdapter(BasePlatformAdapter):
 
         runtime_kwargs = _resolve_runtime_agent_kwargs()
         reasoning_config = GatewayRunner._load_reasoning_config()
+        # NIKI: el backend puede pedir menos razonamiento para un turno corto. Un "¿y eso
+        # qué significa?" no necesita el mismo esfuerzo que "ordename la carpeta de
+        # Descargas", y el razonamiento es lo que más pesa antes del primer token. Un
+        # valor que no se reconoce se ignora y queda el de config.yaml.
+        if reasoning_effort:
+            from hermes_constants import parse_reasoning_effort
+            override = parse_reasoning_effort(str(reasoning_effort))
+            if override is not None:
+                reasoning_config = override
         model = _resolve_gateway_model()
 
         user_config = _load_gateway_config()
@@ -2950,6 +2974,10 @@ class APIServerAdapter(BasePlatformAdapter):
         session_id = body.get("session_id") or stored_session_id or run_id
         approval_session_key = gateway_session_key or session_id or run_id
         ephemeral_system_prompt = instructions
+        # NIKI: esfuerzo de razonamiento por turno (ver _create_agent).
+        run_reasoning_effort = body.get("reasoning_effort")
+        if not isinstance(run_reasoning_effort, str):
+            run_reasoning_effort = None
         loop = asyncio.get_running_loop()
         q: "asyncio.Queue[Optional[Dict]]" = asyncio.Queue()
         created_at = time.time()
@@ -2990,6 +3018,7 @@ class APIServerAdapter(BasePlatformAdapter):
                     stream_delta_callback=_text_cb,
                     tool_progress_callback=event_cb,
                     gateway_session_key=gateway_session_key,
+                    reasoning_effort=run_reasoning_effort,
                 )
                 self._active_run_agents[run_id] = agent
 
@@ -3430,6 +3459,16 @@ class APIServerAdapter(BasePlatformAdapter):
             self._app.router.add_get("/v1/runs/{run_id}/events", self._handle_run_events)
             self._app.router.add_post("/v1/runs/{run_id}/approval", self._handle_run_approval)
             self._app.router.add_post("/v1/runs/{run_id}/stop", self._handle_stop_run)
+            # NIKI: el primer turno pagaba la importación del agente (run_agent, sus
+            # herramientas y proveedores), que se hacía recién dentro de _create_agent.
+            # Se hace ahora, en otro hilo, mientras el servidor ya atiende.
+            prewarm_task = asyncio.create_task(self._prewarm_agent_imports())
+            try:
+                self._background_tasks.add(prewarm_task)
+            except TypeError:
+                pass
+            if hasattr(prewarm_task, "add_done_callback"):
+                prewarm_task.add_done_callback(self._background_tasks.discard)
             # Start background sweep to clean up orphaned (unconsumed) run streams
             sweep_task = asyncio.create_task(self._sweep_orphaned_runs())
             try:

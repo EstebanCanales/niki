@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 
@@ -54,7 +54,9 @@ test("requestHermesSessionHandoff rejects invalid platforms", () => {
 
 test("undoHermesSessionLastExchange rewrites the transcript through Hermes SessionDB", () => {
   const dir = mkdtempSync(join(tmpdir(), "niki-hermes-undo-"));
-  const hermesRoot = join(process.env.HOME ?? "", ".hermes/hermes-agent");
+  // El runtime que viene en el repo, no el Hermes personal de ~/.hermes: la prueba
+  // fallaba en cualquier máquina que no tuviera esa instalación aparte.
+  const hermesRoot = resolve(__dirname, "..", "..", "..", "..", "agent-runtime");
   const dbPath = join(dir, "state.db");
   const sessionsDir = join(dir, "sessions");
   const sessionId = "session-undo-1";

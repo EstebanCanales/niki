@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start:prod": "node --env-file=.env dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test --test-timeout=60000 \"src/**/*.test.ts\"",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {

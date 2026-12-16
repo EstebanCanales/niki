@@ -1,0 +1,68 @@
+name: CI
+
+# Corre en cada push y en cada PR. Solo lee el repo: no tiene permisos de escritura
+# ni usa secretos, así que un PR de afuera no puede llevarse nada.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (tipos y pruebas)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/backend/package-lock.json
+      # Las acciones de sesión usan el sqlite3 de línea de comandos (en macOS ya viene).
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq sqlite3
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  ventana:
+    name: Ventana (UI y Tauri)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test app/niki-desktop/ui/*.test.mjs
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/niki-desktop/src-tauri
+      - run: cargo test --locked
+        working-directory: app/niki-desktop/src-tauri
+
+  companion:
+    name: Compañero (niki-rust)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/niki-rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libxkbcommon-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/niki-rust
+      - run: cargo test --locked

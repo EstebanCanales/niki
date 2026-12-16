@@ -1,0 +1,215 @@
+:root {
+  --bg: #0b0b10;
+  --bg-2: #12121a;
+  --panel: rgba(255, 255, 255, 0.045);
+  --panel-strong: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #ecebf3;
+  --muted: #9a98a8;
+  --faint: #6b6979;
+  --accent: #8b7bff;
+  --accent-2: #4fd1c5;
+  --warn: #f5b454;
+  --danger: #ff6b7a;
+  --ok: #58d68d;
+  --radius: 16px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(139, 123, 255, 0.14), transparent 60%),
+    radial-gradient(800px 500px at 100% 110%, rgba(79, 209, 197, 0.08), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font: 14.5px/1.55 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+
+.app { display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; }
+
+/* ---------- barra superior ---------- */
+.topbar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 18px 10px 84px; /* deja lugar a los semáforos de macOS */
+  user-select: none;
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: 0.2px; }
+.brand-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--accent), var(--accent-2), var(--accent));
+  box-shadow: 0 0 12px rgba(139, 123, 255, 0.7);
+}
+.status {
+  display: flex; align-items: center; gap: 8px; margin-left: 6px;
+  padding: 4px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line);
+  color: var(--muted); font-size: 12.5px; max-width: 46vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.status-light { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.status[data-tone="ok"] .status-light { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.status[data-tone="warn"] .status-light { background: var(--warn); }
+.status[data-tone="bad"] .status-light { background: var(--danger); }
+.top-actions { margin-left: auto; display: flex; gap: 6px; }
+.icon-btn {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px;
+  background: transparent; border: 1px solid transparent; cursor: pointer; color: var(--muted);
+}
+.icon-btn:hover { background: var(--panel); border-color: var(--line); color: var(--text); }
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn svg path:first-child { fill: currentColor; stroke: none; }
+#new-chat svg path:first-child { fill: none; stroke: currentColor; }
+#voice-toggle .wave { opacity: 0.35; }
+#voice-toggle[aria-pressed="true"] { color: var(--accent-2); }
+#voice-toggle[aria-pressed="true"] .wave { opacity: 1; }
+
+/* ---------- aprobaciones ---------- */
+.approvals { display: grid; gap: 10px; padding: 0 18px; max-width: 760px; width: 100%; margin: 0 auto; }
+.approval {
+  border: 1px solid rgba(245, 180, 84, 0.35);
+  background: linear-gradient(180deg, rgba(245, 180, 84, 0.10), rgba(245, 180, 84, 0.04));
+  border-radius: var(--radius); padding: 14px 16px; animation: drop 0.25s ease-out;
+}
+.approval h3 { margin: 0 0 4px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.approval h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+.approval pre {
+  margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.35);
+  font: 12.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto;
+}
+.approval .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.approval .meta { color: var(--muted); font-size: 12px; margin-left: auto; align-self: center; }
+.btn {
+  padding: 7px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-strong);
+  cursor: pointer; font-size: 13px;
+}
+.btn:hover { background: rgba(255, 255, 255, 0.12); }
+.btn.primary { background: var(--text); color: #111; border-color: transparent; font-weight: 600; }
+.btn.primary:hover { background: #fff; }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------- escenario ---------- */
+.stage { overflow-y: auto; padding: 8px 18px 24px; scroll-behavior: smooth; }
+.hero { max-width: 640px; margin: 7vh auto 0; text-align: center; transition: opacity 0.3s, transform 0.3s; }
+.app.has-messages .hero { display: none; }
+.hero-title { font-size: 26px; font-weight: 600; margin: 26px 0 6px; letter-spacing: -0.3px; }
+.hero-sub { color: var(--muted); margin: 0 0 22px; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.suggestions button {
+  padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--muted); cursor: pointer; font-size: 13px;
+}
+.suggestions button:hover { color: var(--text); background: var(--panel-strong); }
+
+/* orbe: el estado del agente se ve acá sin leer nada */
+.orb { position: relative; width: 132px; height: 132px; margin: 0 auto; }
+.orb-core {
+  position: absolute; inset: 22px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #c9c1ff 12%, var(--accent) 45%, #2b1f7a 100%);
+  box-shadow: 0 0 60px rgba(139, 123, 255, 0.55), inset 0 -10px 30px rgba(0, 0, 0, 0.35);
+  animation: breathe 4.5s ease-in-out infinite;
+}
+.orb-ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(139, 123, 255, 0.35); }
+.orb-ring.r2 { inset: 10px; border-color: rgba(79, 209, 197, 0.25); }
+.app[data-state="thinking"] .orb-ring, .app[data-state="acting"] .orb-ring {
+  border-top-color: var(--accent-2); animation: spin 1.4s linear infinite;
+}
+.app[data-state="thinking"] .orb-ring.r2, .app[data-state="acting"] .orb-ring.r2 { animation-duration: 2.2s; animation-direction: reverse; }
+.app[data-state="speaking"] .orb-core { animation: talk 0.5s ease-in-out infinite alternate; }
+.app[data-state="error"] .orb-core { background: radial-gradient(circle at 35% 30%, #fff 0%, #ffc2c8 12%, var(--danger) 50%, #5c1420 100%); }
+.app[data-state="waiting"] .orb-core { background: radial-gradient(circle at 35% 30%, #fff 0%, #ffe2b3 12%, var(--warn) 50%, #6b4210 100%); }
+
+/* ---------- mensajes ---------- */
+.messages { list-style: none; margin: 0 auto; padding: 0; max-width: 760px; display: grid; gap: 18px; }
+.msg { display: grid; gap: 6px; animation: rise 0.22s ease-out; }
+.msg .who { font-size: 12px; color: var(--faint); }
+.msg.user { justify-items: end; }
+.msg.user .bubble {
+  background: var(--panel-strong); border: 1px solid var(--line); padding: 10px 14px; border-radius: 16px 16px 4px 16px;
+  max-width: 82%; white-space: pre-wrap; word-break: break-word;
+}
+.msg.niki .bubble { padding: 2px 2px; max-width: 100%; word-break: break-word; }
+.msg.niki .bubble p { margin: 0 0 10px; }
+.msg.niki .bubble p:last-child { margin-bottom: 0; }
+.msg.niki .bubble ul { margin: 0 0 10px; padding-left: 20px; }
+.msg.niki .bubble code { font: 12.5px var(--mono); background: rgba(255, 255, 255, 0.07); padding: 1px 5px; border-radius: 5px; }
+.msg.niki .bubble pre {
+  position: relative; margin: 8px 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg-2);
+  border: 1px solid var(--line); overflow-x: auto;
+}
+.msg.niki .bubble pre code { background: none; padding: 0; font-size: 12.5px; line-height: 1.5; }
+.msg.niki .bubble blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 2px solid var(--line); color: var(--muted); }
+.msg .tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  font-size: 11.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--panel);
+}
+.chip.ok { color: var(--ok); border-color: rgba(88, 214, 141, 0.3); }
+.chip.warn { color: var(--warn); border-color: rgba(245, 180, 84, 0.3); }
+.chip.bad { color: var(--danger); border-color: rgba(255, 107, 122, 0.3); }
+.msg .actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+.msg:hover .actions { opacity: 1; }
+.msg .actions button { font-size: 12px; color: var(--faint); background: none; border: 0; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.msg .actions button:hover { color: var(--text); background: var(--panel); }
+.typing { display: inline-flex; gap: 4px; padding: 6px 0; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+.typing i:nth-child(2) { animation-delay: 0.15s; }
+.typing i:nth-child(3) { animation-delay: 0.3s; }
+.msg .timing { font-size: 11.5px; color: var(--faint); }
+
+/* ---------- compositor ---------- */
+.composer-wrap { padding: 8px 18px 16px; }
+.composer {
+  max-width: 760px; margin: 0 auto; display: flex; align-items: flex-end; gap: 10px;
+  padding: 10px 10px 10px 14px; border-radius: 20px; background: rgba(20, 20, 28, 0.85);
+  border: 1px solid var(--line); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); backdrop-filter: blur(20px);
+}
+.composer:focus-within { border-color: rgba(139, 123, 255, 0.45); }
+.mini-orb {
+  width: 18px; height: 18px; border-radius: 50%; margin-bottom: 8px; flex: none;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--accent) 55%, #2b1f7a);
+  box-shadow: 0 0 12px rgba(139, 123, 255, 0.6);
+}
+.app[data-state="thinking"] .mini-orb, .app[data-state="acting"] .mini-orb { animation: pulse 0.9s ease-in-out infinite; }
+.composer textarea {
+  flex: 1; resize: none; background: transparent; border: 0; outline: none; color: var(--text);
+  font: inherit; max-height: 200px; padding: 6px 0;
+}
+.composer textarea::placeholder { color: var(--faint); }
+.send, .stop {
+  width: 36px; height: 36px; border-radius: 12px; border: 0; display: grid; place-items: center; cursor: pointer; flex: none;
+}
+.send { background: var(--text); color: #111; }
+.send:disabled { background: var(--panel-strong); color: var(--faint); cursor: default; }
+.stop { background: var(--panel-strong); color: var(--text); }
+.send svg, .stop svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stop svg rect { fill: currentColor; stroke: none; }
+.footnote { max-width: 760px; margin: 8px auto 0; text-align: center; font-size: 11.5px; color: var(--faint); min-height: 1em; }
+
+/* ---------- diálogo de clave ---------- */
+dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); color: var(--text); max-width: 420px; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px); }
+.key-form h2 { margin: 0 0 8px; font-size: 17px; }
+.key-form p { color: var(--muted); margin: 0 0 14px; }
+.key-form input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.key-form menu { display: flex; justify-content: flex-end; padding: 0; margin: 14px 0 0; }
+.key-form menu button { padding: 8px 16px; border-radius: 10px; border: 0; background: var(--text); color: #111; font-weight: 600; cursor: pointer; }
+
+/* ---------- animaciones ---------- */
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+@keyframes talk { from { transform: scale(0.97); } to { transform: scale(1.08); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.8); opacity: 0.6; } }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.stage::-webkit-scrollbar { width: 10px; }
+.stage::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+
+[hidden] { display: none !important; }

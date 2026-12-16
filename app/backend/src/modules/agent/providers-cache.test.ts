@@ -4,16 +4,17 @@ import { test } from "node:test";
 import { AgentRuntimeService } from "./agent-runtime.service";
 
 function servicioConConteo(respuesta: unknown[]) {
-  const svc = Object.create(AgentRuntimeService.prototype) as AgentRuntimeService & {
-    listProvidersUncached: () => Promise<unknown[]>;
-  };
+  const svc = Object.create(AgentRuntimeService.prototype) as AgentRuntimeService;
   let llamadas = 0;
-  Object.assign(svc, { providersCache: null, providersInFlight: null });
-  svc.listProvidersUncached = async () => {
-    llamadas += 1;
-    await new Promise((r) => setTimeout(r, 10));
-    return respuesta;
-  };
+  Object.assign(svc, {
+    providersCache: null,
+    providersInFlight: null,
+    listProvidersUncached: async () => {
+      llamadas += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return respuesta;
+    },
+  });
   return { svc, llamadas: () => llamadas };
 }
 

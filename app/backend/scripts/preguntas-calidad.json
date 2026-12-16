@@ -1,0 +1,25 @@
+{
+  "nota": "Solo preguntas que leen: ninguna escribe, borra, manda ni abre nada. La ruta es la que debería tomar cada una; la prueba de turn-speed la verifica.",
+  "preguntas": [
+    { "id": "saludo", "pregunta": "hola Niki, ¿cómo andás?", "ruta": "rapida" },
+    { "id": "monorepo", "pregunta": "¿qué es un monorepo?", "ruta": "rapida" },
+    { "id": "closure", "pregunta": "explicame en dos frases qué es una closure en JavaScript", "ruta": "rapida" },
+    { "id": "tcp-udp", "pregunta": "¿cuál es la diferencia entre TCP y UDP?", "ruta": "rapida" },
+    { "id": "gracias", "pregunta": "gracias, me salvaste", "ruta": "rapida" },
+    { "id": "oceano", "pregunta": "contame un dato curioso del océano", "ruta": "rapida" },
+    { "id": "deadline", "pregunta": "¿cómo se dice deadline en español?", "ruta": "rapida" },
+    { "id": "postgres-sqlite", "pregunta": "comparame Postgres y SQLite para una app de escritorio chica", "ruta": "agente" },
+    { "id": "modo-oscuro", "pregunta": "planeemos los pasos para agregar modo oscuro a una app web", "ruta": "agente" },
+    { "id": "nest-express", "pregunta": "¿qué me conviene para una API, NestJS o Express?", "ruta": "agente" },
+    { "id": "hora", "pregunta": "¿qué hora es?", "ruta": "agente" },
+    { "id": "tareas", "pregunta": "¿qué tareas tengo pendientes?", "ruta": "agente" },
+    { "id": "carpeta-app", "pregunta": "¿qué archivos hay en la carpeta app del proyecto?", "ruta": "agente" },
+    { "id": "readme", "pregunta": "leé app/niki-desktop/README.md y decime en una frase qué hace la ventana", "ruta": "agente" },
+    { "id": "apps", "pregunta": "¿qué apps tengo abiertas?", "ruta": "agente" },
+    { "id": "memoria-mac", "pregunta": "¿cuánta memoria libre tiene la Mac?", "ruta": "agente" },
+    { "id": "rama", "pregunta": "¿en qué rama de git está el proyecto?", "ruta": "agente" },
+    { "id": "modelo-rapido", "pregunta": "buscá en el proyecto dónde se define el modelo rápido", "ruta": "agente" },
+    { "id": "error-ts", "pregunta": "¿por qué TypeScript se queja de 'Object is possibly undefined' y cómo lo arreglo?", "ruta": "rapida" },
+    { "id": "regex", "pregunta": "dame una regex para validar un correo, simple", "ruta": "rapida" }
+  ]
+}

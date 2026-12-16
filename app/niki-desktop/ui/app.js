@@ -5,6 +5,7 @@ import { ConversationStore, relativeTime } from "./conversations.js";
 import { VoiceRecorder, micErrorMessage } from "./recorder.js";
 import { FramePainter, describirTiempos } from "./timing.js";
 import { cuerpoTurno } from "./turno.js";
+import { ListaPasos, textoPaso } from "./pasos.js";
 
 const $ = (id) => document.getElementById(id);
 const app = document.querySelector(".app");
@@ -55,6 +56,7 @@ const state = {
   history: [], // { role: "user" | "assistant", content }
   busy: false,
   abort: null,
+  speaker: null, // la voz que está sonando, para poder cortarla
   voice: localStorage.getItem("niki.voice") === "1",
   model: "",
   events: null,
@@ -326,8 +328,33 @@ async function send(text, { pensarMas = false } = {}) {
     bubble.innerHTML = renderMarkdown(raw.replace(STATUS_RE, "").replace(/\[\[[^\]]*$/, "").trim());
     scrollDown();
   });
+  // Lo que el agente va haciendo, arriba de la respuesta. Mientras trabaja queda abierto;
+  // al terminar se pliega en una línea ("Hizo 2 pasos") que se puede abrir.
+  const lista = new ListaPasos();
+  let pasosEl = null;
+  const dibujarPasos = (terminado = false) => {
+    if (lista.vacia) return;
+    if (!pasosEl) {
+      pasosEl = document.createElement("details");
+      pasosEl.className = "pasos";
+      li.insertBefore(pasosEl, bubble);
+    }
+    pasosEl.open = !terminado;
+    const titulo = document.createElement("summary");
+    titulo.textContent = terminado ? lista.resumen() : "Trabajando…";
+    const items = document.createElement("ul");
+    for (const p of lista.pasos) {
+      const item = document.createElement("li");
+      item.className = `paso ${p.estado}`;
+      item.textContent = textoPaso(p);
+      items.append(item);
+    }
+    pasosEl.replaceChildren(titulo, items);
+    scrollDown();
+  };
   const speaker = state.voice ? new Speaker() : null;
   const chunker = speaker ? new SpeechChunker() : null;
+  state.speaker = speaker;
   state.abort = new AbortController();
 
   try {
@@ -375,6 +402,12 @@ async function send(text, { pensarMas = false } = {}) {
           tiempos = payload.niki_tiempos;
           continue;
         }
+        if (payload.niki_paso) {
+          lista.agregar(payload.niki_paso);
+          dibujarPasos();
+          if (!firstToken) setOrb("acting");
+          continue;
+        }
         if (payload.error) throw new Error(String(payload.error));
         const delta = payload?.choices?.[0]?.delta?.content;
         if (!delta) continue;
@@ -410,11 +443,12 @@ async function send(text, { pensarMas = false } = {}) {
     }
     speaker?.stop();
   } finally {
+    dibujarPasos(true);
     state.busy = false;
     state.abort = null;
     toggleBusy(false);
     if (app.dataset.state !== "error") {
-      if (speaker) speaker.onIdle(() => !state.busy && setOrb("idle"));
+      if (speaker) speaker.onIdle(() => !state.busy && !state.listening && setOrb("idle"));
       else setOrb("idle");
     }
     ui.input.focus();
@@ -466,7 +500,9 @@ function finishMessage(li, visible, raw, started, firstToken, tiempos, { pensarM
   const speak = document.createElement("button");
   speak.textContent = "Leer en voz alta";
   speak.addEventListener("click", () => {
+    state.speaker?.stop();
     const s = new Speaker();
+    state.speaker = s;
     const c = new SpeechChunker();
     for (const chunk of [...c.push(speakable(visible)), ...c.finish()]) s.say(chunk);
   });
@@ -542,10 +578,17 @@ class Speaker {
     if (!this.playing && !this.queue.length) cb();
     else this.idleCallbacks.push(cb);
   }
+  get hablando() {
+    return this.playing && !this.stopped;
+  }
   stop() {
     this.stopped = true;
     this.queue = [];
-    this.current?.pause();
+    const audio = this.current;
+    audio?.pause();
+    // pause() no dispara "ended": sin esto drain() quedaba esperando para siempre y la
+    // ventana no volvía a quedar libre después de cortar la voz.
+    audio?.onended?.();
   }
 }
 
@@ -635,7 +678,7 @@ ui.composer.addEventListener("submit", (e) => {
   e.preventDefault();
   send(ui.input.value);
 });
-ui.stop.addEventListener("click", () => state.abort?.abort());
+ui.stop.addEventListener("click", () => interrumpir());
 ui.suggestions.addEventListener("click", (e) => {
   if (e.target instanceof HTMLButtonElement) send(e.target.textContent);
 });
@@ -692,7 +735,8 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     if (state.listening) cancelListening();
-    else if (state.busy) state.abort?.abort();
+    else if (state.busy) interrumpir();
+    else if (state.speaker?.hablando) state.speaker.stop();
     else if (!ui.history.hidden) toggleHistory(false);
   }
 });
@@ -789,8 +833,26 @@ const recorder = new VoiceRecorder({
 });
 let pendingStart = null;
 
+/** Hablarle a Niki la interrumpe: se calla y, si todavía estaba respondiendo, corta. */
+function interrumpir() {
+  const cortó = Boolean(state.speaker?.hablando || state.busy);
+  state.speaker?.stop();
+  if (state.busy) state.abort?.abort();
+  return cortó;
+}
+
+/** Espera a que termine de cerrarse la respuesta que se cortó. */
+function esperarLibre(ms = 3000) {
+  const inicio = performance.now();
+  return new Promise((listo) => {
+    const mirar = () => (!state.busy || performance.now() - inicio > ms ? listo() : setTimeout(mirar, 30));
+    mirar();
+  });
+}
+
 async function startListening() {
-  if (state.listening || state.busy) return;
+  if (state.listening) return;
+  interrumpir();
   state.listening = true;
   ui.mic.setAttribute("aria-pressed", "true");
   setOrb("listening");
@@ -832,6 +894,7 @@ async function stopListening() {
     const text = await transcribe(audio);
     ui.footnote.textContent = "";
     if (state.autosend) {
+      await esperarLibre();
       send(text);
     } else {
       ui.input.value = ui.input.value ? `${ui.input.value.trimEnd()} ${text}` : text;

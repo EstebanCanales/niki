@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 
 import type { ChatRequestDto } from "../../wrapper/wrapper.types";
 import { elegirRuta, esEscalada, esfuerzoParaTurno, MARCA_ESCALAR, MedidorTurno, pistaPersonal } from "./turn-speed";
+import { pasoDesdeEvento } from "./pasos";
 import type { NikiPersonaProfile } from "../../domain/contracts";
 import { AppConfigService } from "../common/app-config.service";
 import {
@@ -1336,7 +1337,9 @@ export class RuntimeService implements OnModuleDestroy {
     res.once("close", () => {
       if (res.writableEnded) return;
       hermesAbort.abort();
-      if (nativeChannel && nativeRunId) {
+      // Cortar la respuesta en la ventana (Detener, Esc o hablarle encima) también frena
+      // al agente: si no, seguía corriendo comandos en segundo plano sin que nadie mire.
+      if ((nativeChannel || channel === "niki-desktop") && nativeRunId) {
         void fetch(`${apiServerUrl}/v1/runs/${encodeURIComponent(nativeRunId)}/stop`, {
           method: "POST",
           headers,
@@ -1437,6 +1440,11 @@ export class RuntimeService implements OnModuleDestroy {
         if (nativeChannel && approvalEvent) hermesWrite(toSseData(approvalEvent));
         if (nativeChannel && eventType.startsWith("tool.")) {
           hermesWrite(toSseData({ kind: "native_tool_progress", label }));
+        }
+        // La ventana muestra en vivo qué está haciendo el agente ("Corriendo un comando").
+        if (channel === "niki-desktop") {
+          const paso = pasoDesdeEvento(eventType, parsed.data);
+          if (paso) hermesWrite(toSseData({ niki_paso: paso }));
         }
 
         if (approvalEvent?.kind === "approval_request") {

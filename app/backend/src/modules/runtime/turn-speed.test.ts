@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as path from "node:path";
 
+import { NikiVoiceRuntimeService } from "./niki-voice-runtime.service";
 import { elegirRuta, esEscalada, esfuerzoParaTurno, MedidorTurno, pistaPersonal, type DatosRuta } from "./turn-speed";
 
 const base: DatosRuta = {
@@ -119,5 +122,27 @@ test("planear, comparar o analizar va al agente con razonamiento alto", () => {
   }
   for (const input of ["contame del planeta Marte", "te comparto algo lindo", "me encanta el diseño de esa app", "gracias crack"]) {
     assert.equal(elegirRuta({ ...base, input }), "rapida", input);
+  }
+});
+
+test("las preguntas de la prueba de calidad toman la ruta que dicen", () => {
+  // scripts/probar-calidad.mjs compara la ruta real con esta: si el router cambia,
+  // o el archivo de preguntas, esta prueba avisa antes que la corrida en la Mac.
+  const archivo = path.resolve(__dirname, "../../../scripts/preguntas-calidad.json");
+  const { preguntas } = JSON.parse(readFileSync(archivo, "utf8")) as {
+    preguntas: Array<{ id: string; pregunta: string; ruta: "rapida" | "agente" }>;
+  };
+  assert.ok(preguntas.length >= 15);
+  const voz = new NikiVoiceRuntimeService();
+  for (const p of preguntas) {
+    const ruta = elegirRuta({
+      input: p.pregunta,
+      channel: "niki-desktop",
+      rapidaDisponible: true,
+      rapidaPermitida: true,
+      pideHerramientas: voz.needsFullAgent(p.pregunta),
+      conImagen: false,
+    });
+    assert.equal(ruta, p.ruta, `${p.id}: "${p.pregunta}"`);
   }
 });

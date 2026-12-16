@@ -42,6 +42,11 @@ const NECESITA_DATOS = [
   /\.(ts|tsx|js|mjs|py|rs|swift|json|ya?ml|md|txt|pdf|png|jpe?g|csv|xlsx?)\b/i,
   /\b(hoy|ahora|ayer|mañana|esta semana|este mes|hora|fecha|clima|tiempo hace|noticias?|precio|cotizaci[oó]n|último|ultima|última|reciente)\b/i,
   /\b(acord[aá]s|acuerdas|record[aá]s|recuerdas|te dije|te cont[eé]|qu[eé] sab[eé]s de m[ií]|mi[s]?\s+(calendario|agenda|correo|mail|tareas?|archivos?|carpetas?|proyectos?|repo|c[oó]digo|notas?|mac|compu))\b/i,
+  // Su máquina, sus cosas y el proyecto aunque no diga "mi": "¿qué apps tengo abiertas?",
+  // "¿en qué rama está el proyecto?". La prueba de calidad las encontró yendo a la rápida.
+  /\b(la mac|la compu|esta mac|memoria libre|memoria ram|espacio en disco|bater[ií]a|el proyecto|la carpeta|git|rama de)\b/i,
+  /\b(tengo|ten[eé]s|tienes)\s+(abiert[ao]s?|pendientes?|instalad[ao]s?)\b/i,
+  /\b(qu[eé]|cu[aá]nt[ao]s?|cu[aá]les)\s+(tareas?|apps?|aplicaciones|archivos?|carpetas?|ventanas?|pesta[nñ]as?)\b/i,
 ].map(patron);
 
 /**

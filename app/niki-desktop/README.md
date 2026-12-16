@@ -29,6 +29,10 @@ Lo que hace hoy:
   de planear, comparar o analizar no van por la ruta rápida: van al agente pensando a fondo.
 - Pensar más: cada respuesta tiene un botón que la rehace con el agente completo y
   razonamiento alto. La respuesta nueva queda abajo, marcada "Pensado a fondo".
+- Pasos en vivo: mientras el agente trabaja se ve cada paso ("Corriendo un comando ·
+  git status"). Al terminar se pliegan en una línea ("Hizo 2 pasos") que se puede abrir.
+- Interrumpir: apretar el micrófono (o ⌥ Espacio) mientras Niki habla o responde la
+  calla, corta la respuesta y frena al agente. Esc y Detener hacen lo mismo.
 - Estado del backend y del modelo arriba; si falta la clave, la pide.
 - Atajos: Enter envía, Shift+Enter salto de línea, Esc detiene o cancela, ⌘N conversación
   nueva, ⌘K historial, ⌘, ajustes, ⌥ Espacio (mantener) para hablar.

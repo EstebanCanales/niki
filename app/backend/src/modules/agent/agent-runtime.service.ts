@@ -122,6 +122,25 @@ export class AgentRuntimeService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /** Reinicio solicitado desde la app: conserva un solo dueño del proceso Hermes. */
+  async restart(): Promise<AgentRuntimeStatus> {
+    if (!this.enabled) {
+      this.state = "disabled";
+      return this.status();
+    }
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = undefined;
+    }
+    this.state = "restarting";
+    this.lastError = undefined;
+    this.restarts = 0;
+    this.kill();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    this.start();
+    return this.status();
+  }
+
   async onModuleInit() {
     if (!this.enabled) {
       this.state = "disabled";
@@ -374,13 +393,14 @@ export class AgentRuntimeService implements OnModuleInit, OnModuleDestroy {
     proc.stderr.on("data", (chunk: Buffer) => this.log(chunk));
 
     proc.on("error", (error) => {
+      if (this.proc !== proc) return;
       this.lastError = error.message;
       this.logger.error(`[agente] no se pudo lanzar el runtime: ${error.message}`);
       this.scheduleRestart();
     });
 
     proc.on("exit", (code, signal) => {
-      if (this.stopping) return;
+      if (this.stopping || this.proc !== proc) return;
       this.lastError = `el runtime terminó (código ${code ?? "?"}${signal ? `, señal ${signal}` : ""})`;
       this.logger.warn(`[agente] ${this.lastError}`);
       this.scheduleRestart();

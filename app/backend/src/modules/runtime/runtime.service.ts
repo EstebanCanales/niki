@@ -1039,6 +1039,18 @@ export class RuntimeService implements OnModuleDestroy {
     const sessionId = String(body.sessionId ?? "session").trim() || "session";
     const channel = String(body.channel ?? "niki-agent").trim() || "niki-agent";
 
+    const nativeChannel = channel === "niki-swift" || channel === "niki-swift-voice";
+    if (nativeChannel) {
+      const { wrapperApiKey } = this.configService.get();
+      if (!wrapperApiKey || wrapperApiKeyFrom(req) !== wrapperApiKey) {
+        throw new ForbiddenException("The native Hermes bridge requires authentication.");
+      }
+      const dedicatedPort = Number(process.env.NIKI_AGENT_PORT || 8643);
+      if (dedicatedPort === 8642 || this.resolveRuntimeConfig().apiServerUrl.replace(/\/$/, "") !== `http://127.0.0.1:${dedicatedPort}`) {
+        throw new BadRequestException("The native app requires the dedicated Niki Hermes runtime.");
+      }
+    }
+
     // ── 1. IDENTIFICAR ───────────────────────────────────────────────────────
     //
     // Antes que nada, porque de esto depende todo lo demás. La cara y la voz se
@@ -1228,7 +1240,19 @@ export class RuntimeService implements OnModuleDestroy {
         /* cliente desconectado */
       }
     };
-    req.on("close", () => hermesAbort.abort());
+    let nativeRunId: string | undefined;
+    res.once("close", () => {
+      if (res.writableEnded) return;
+      hermesAbort.abort();
+      if (nativeChannel && nativeRunId) {
+        void fetch(`${apiServerUrl}/v1/runs/${encodeURIComponent(nativeRunId)}/stop`, {
+          method: "POST",
+          headers,
+          signal: AbortSignal.timeout(5_000),
+          redirect: "error",
+        }).catch(() => this.logger.warn("Could not stop the native Hermes run"));
+      }
+    });
 
     try {
       const runRes = await fetch(`${apiServerUrl}/v1/runs`, {
@@ -1262,6 +1286,7 @@ export class RuntimeService implements OnModuleDestroy {
       if (!runId) {
         throw new Error("Hermes did not return a run id.");
       }
+      nativeRunId = runId;
       this.logger.log(
         `[runtime] [${correlationId}] run created id=${runId} payload=${JSON.stringify(
           summarizeHermesPayloadShape(runPayload),
@@ -1311,6 +1336,11 @@ export class RuntimeService implements OnModuleDestroy {
         const nextOrbState = orbStateForRuntimeEvent(eventType);
         const approvalEvent = normalizeHermesApprovalEvent(eventType, parsed.data);
         const diagnosticsEvent = normalizeHermesDiagnosticsEvent(eventType, parsed.data);
+
+        if (nativeChannel && approvalEvent) hermesWrite(toSseData(approvalEvent));
+        if (nativeChannel && eventType.startsWith("tool.")) {
+          hermesWrite(toSseData({ kind: "native_tool_progress", label }));
+        }
 
         if (approvalEvent?.kind === "approval_request") {
           this.pendingApprovals.set(approvalEvent.payload.id, approvalEvent.payload);

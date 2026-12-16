@@ -1,0 +1,42 @@
+{
+  "jobs": [
+    {
+      "id": "e70727ee4e3a",
+      "name": "observacion-diaria",
+      "prompt": "Revis\u00e1 tu memoria, las skills que fuiste escribiendo y en qu\u00e9 anduvo Esteban \u00faltimamente. Dej\u00e1 UNA sola observaci\u00f3n o propuesta, en una frase. Si no ten\u00e9s nada que valga la pena, no digas nada.",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 9 * * *",
+        "display": "30 9 * * *"
+      },
+      "schedule_display": "30 9 * * *",
+      "repeat": {
+        "times": null,
+        "completed": 33
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-08-15T00:22:27.156814-06:00",
+      "next_run_at": "2026-11-26T09:30:00-06:00",
+      "last_run_at": "2026-11-25T09:52:11.675880-06:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "local",
+      "origin": null,
+      "enabled_toolsets": null,
+      "workdir": null
+    }
+  ],
+  "updated_at": "2026-11-25T09:52:11.676277-06:00"
+}

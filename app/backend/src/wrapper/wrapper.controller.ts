@@ -392,11 +392,6 @@ export class WrapperController {
       return { ok: false, error: "No audio file uploaded" };
     }
 
-    // Rechazar audio demasiado corto para tener habla real (< 0.5s a 16kHz 16bit mono)
-    if (audioBuffer.length < 16_000) {
-      return { ok: true, text: "", language: "es", duration: 0, provider: "skipped" };
-    }
-
     const prompt = body?.prompt;
 
     if (!this.voiceService.isEnabled()) {

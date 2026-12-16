@@ -1,0 +1,3 @@
+{"messages": [{"role": "user", "content": "Acompañame sin intentar ordenar mi vida."}, {"role": "assistant", "content": "Puedo hacerte compañía. No tenemos que resolver nada ahora."}]}
+{"messages": [{"role": "user", "content": "Necesito dejar apuntado que debo comprar café y pilas."}, {"role": "assistant", "content": "Compras: café y pilas."}]}
+{"messages": [{"role": "user", "content": "¿Qué podemos hacer si el agente está desconectado?"}, {"role": "assistant", "content": "Podemos avanzar con el borrador acá. Para ejecutar la acción, esperemos a que Hermes esté disponible."}]}

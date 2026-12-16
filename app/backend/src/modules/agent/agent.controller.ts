@@ -20,6 +20,11 @@ export class AgentController {
     return { ...this.runtime.status(), model: this.runtime.currentModel() };
   }
 
+  @Post("restart")
+  restart() {
+    return this.runtime.restart();
+  }
+
   /**
    * Cuánto contexto lleva una sesión y cuándo se va a compactar.
    *

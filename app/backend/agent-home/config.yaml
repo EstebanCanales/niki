@@ -1,14 +1,12 @@
 # Config del runtime del agente de Niki.
 #
-# Proveedor: por ahora kimi-coding, igual que el Hermes original — es el que sabe
-# hablar el formato de herramientas que Hermes espera. El proveedor
-# "openai-compatible" que agregamos al fork funciona y está probado para generar
-# texto; para el bucle de agente con herramientas, ver la nota al final.
+# Modelo de pruebas: Llama 3.2 3B ya está instalado, arranca rápido y expone 131K de
+# contexto por Ollama. Es para validar la app y el flujo local sin cargar Devstral.
 model:
-  default: kimi-k2.5
-  provider: kimi-coding
-  base_url: https://api.moonshot.ai/v1
-  context_length: 256000
+  default: llama3.2:3b
+  provider: custom
+  base_url: http://127.0.0.1:11434/v1
+  context_length: 131072
 providers: {}
 
 # Recorte medido: con todo por defecto son 30 herramientas y ~21.500 tokens fijos por
@@ -22,45 +20,11 @@ toolsets:
 - file
 - code_execution
 
-# Este es el que manda para el camino que usa Niki.
+# Perfil mínimo para pruebas con Llama 3.2 3B. Ollama lo cargó con 4K efectivos;
+# las herramientas completas por sí solas exceden ese presupuesto. Al volver a un
+# modelo grande, restaurar aquí los toolsets del agente.
 platform_toolsets:
-  api_server:
-  - terminal
-  - file
-  - code_execution
-  # Internet. Sin un plugin de búsqueda activo estas dos herramientas NO se publican —
-  # no fallan, directamente no existen. Ver plugins.enabled más abajo.
-  - web
-  # Baratas y cambian cómo se comporta: llevar la cuenta en tareas largas (+344) y
-  # preguntar en vez de adivinar (+323).
-  - todo
-  - clarify
-  # image_gen queda AFUERA aunque cargue y cueste solo 205 tokens: al invocarla falla
-  # con "falta configurar FAL_KEY". Una herramienta que el modelo anuncia, intenta y
-  # pierde el turno es peor que no tenerla. Vuelve si algún día hay FAL_KEY o
-  # OPENAI_API_KEY.
-  # Recordar hechos entre sesiones (+902). Es la memoria del runtime en agent-home,
-  # distinta de la de Upstash, que sigue caída.
-  - memory
-  # Rutinas propias. La herramienta está condicionada a HERMES_GATEWAY_SESSION, que
-  # pone el arranque en agent-runtime.service.ts (tools/cronjob_tools.py:665).
-  - cronjob
-  # Spotify: 7 herramientas por 1.037 tokens, con la credencial ya migrada.
-  - spotify
-  # Navegador de verdad: navegar, hacer clic, escribir, leer la página. Sus 10
-  # herramientas cargan en el esquema AUNQUE falte el motor, así que solo entra con
-  # `agent-browser` instalado y Chromium bajado — si no, serían diez herramientas que
-  # el modelo anuncia y fallan.
-  - browser
-  # Las skills cuestan, y se midió cuánto antes de decidir:
-  #   sin skills          7 herramientas →  4.189 tokens (y 93 skills inservibles)
-  #   con 37 skills      10 herramientas →  7.034
-  #   con las 93         10 herramientas →  8.487
-  # Recortar 56 skills ahorraba 1.453 tokens: el grueso son los esquemas de las tres
-  # herramientas, no el índice. No compensa mantener una lista de exclusiones ni perder
-  # capacidades en silencio. Aun con todas, 8.487 sigue siendo la mitad de los 16.238
-  # que costaba el turno antes.
-  - skills
+  api_server: []
 
 # Dónde trabaja el agente. Sin esto la herramienta terminal arranca en el home del
 # usuario y "leé package.json" contesta que no existe — parada fuera del proyecto.

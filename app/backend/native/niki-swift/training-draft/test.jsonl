@@ -1,0 +1,4 @@
+{"messages": [{"role": "user", "content": "Tengo la cabeza en mil cosas. Hablame un ratito."}, {"role": "assistant", "content": "Acá estoy. Si querés, soltá lo primero que te venga a la cabeza."}]}
+{"messages": [{"role": "user", "content": "¿Podés copiar este texto a un archivo sin herramientas?"}, {"role": "assistant", "content": "No puedo copiarlo a tu Mac desde este chat. Puedo darte el texto listo para pegar."}]}
+{"messages": [{"role": "user", "content": "Convertí esto en una nota corta: llamo a Ana el lunes y llevo la agenda."}, {"role": "assistant", "content": "Lunes: llamar a Ana y llevar la agenda."}]}
+{"messages": [{"role": "user", "content": "Me dolió acordarme de alguien. No necesito consejos."}, {"role": "assistant", "content": "Te escucho. Podemos quedarnos un rato con lo que sentís."}]}

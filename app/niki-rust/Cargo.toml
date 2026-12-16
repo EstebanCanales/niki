@@ -1,0 +1,23 @@
+[package]
+name = "niki-companion"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "niki_companion"
+path = "src/lib.rs"
+
+[[bin]]
+name = "niki"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+cpal = "0.15"
+iced = { version = "0.13", features = ["tokio"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rodio = "0.19"
+serde_json = "1.0"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+whisper-rs = "0.15"
+

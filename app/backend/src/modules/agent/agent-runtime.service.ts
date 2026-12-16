@@ -157,6 +157,8 @@ export class AgentRuntimeService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     this.start();
+    // Se calienta la lista de proveedores en segundo plano, para que el panel abra al toque.
+    setTimeout(() => void this.listProviders().catch(() => null), 3_000);
   }
 
   onModuleDestroy() {
@@ -171,7 +173,39 @@ export class AgentRuntimeService implements OnModuleInit, OnModuleDestroy {
   // el openai-compatible que agregamos…). Esto los expone para poder elegir con cuál
   // piensa Niki sin editar YAML a mano.
 
-  async listProviders(): Promise<AgentProvider[]> {
+  /**
+   * La lista sale de un proceso de Python que importa todo el runtime: unos cuatro
+   * segundos cada vez. No cambia mientras el backend corre (salvo un inicio de sesión), así
+   * que se guarda en memoria y los pedidos simultáneos comparten la misma consulta.
+   */
+  private providersCache: { at: number; value: AgentProvider[] } | null = null;
+  private providersInFlight: Promise<AgentProvider[]> | null = null;
+  private static readonly PROVIDERS_TTL_MS = 10 * 60_000;
+
+  async listProviders(opts: { fresh?: boolean } = {}): Promise<AgentProvider[]> {
+    const cached = this.providersCache;
+    if (!opts.fresh && cached && Date.now() - cached.at < AgentRuntimeService.PROVIDERS_TTL_MS) {
+      return cached.value;
+    }
+    if (this.providersInFlight) return this.providersInFlight;
+    this.providersInFlight = this.listProvidersUncached()
+      .then((value) => {
+        // Una lista vacía suele ser un fallo; no se guarda para no esconderlo 10 minutos.
+        if (value.length) this.providersCache = { at: Date.now(), value };
+        return value;
+      })
+      .finally(() => {
+        this.providersInFlight = null;
+      });
+    return this.providersInFlight;
+  }
+
+  /** Para pedirla de nuevo después de iniciar sesión en un proveedor. */
+  invalidateProviders() {
+    this.providersCache = null;
+  }
+
+  private async listProvidersUncached(): Promise<AgentProvider[]> {
     const python = this.pythonPath();
     if (!python) return [];
     const script = path.join(REPO_ROOT, "app", "backend", "scripts", "listar-proveedores.py");

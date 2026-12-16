@@ -56,7 +56,10 @@ export class AgentController {
   /** ¿Ya está iniciada la sesión de ese proveedor? */
   @Get("providers/:id/login")
   async loginStatus(@Param("id") id: string) {
-    return this.runtime.providerLoginStatus(id);
+    const status = await this.runtime.providerLoginStatus(id);
+    // Al confirmar una sesión nueva, la lista de proveedores cambia su estado.
+    if (status.loggedIn) this.runtime.invalidateProviders();
+    return status;
   }
 
   @Post("providers/:id/login")

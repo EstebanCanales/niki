@@ -32,14 +32,19 @@ toolsets:
 - code_execution
 
 # Herramientas que ve el agente cuando lo llama la app (el API server lee esta clave, no
-# `toolsets`). Con el modelo de pruebas estaba vacía porque no entraban en su contexto;
-# con el modelo principal vuelven las mismas tres de `toolsets`. El control de la Mac
-# llega aparte, por el servidor MCP `niki`, y lo de alto riesgo pide aprobación en la app.
+# `toolsets`). Las mismas tres de `toolsets` para las acciones que Hestia manda a Hermes,
+# más `web` para las búsquedas públicas (DDGS). La charla rápida va directo al modelo
+# local. El control de la Mac llega aparte, por el servidor MCP `niki`, y lo de alto
+# riesgo pide aprobación en la app.
 platform_toolsets:
   api_server:
   - terminal
   - file
   - code_execution
+  - web
+
+web:
+  search_backend: ddgs
 
 # Dónde trabaja el agente. Sin esto la herramienta terminal arranca en el home del
 # usuario y "leé package.json" contesta que no existe — parada fuera del proyecto.

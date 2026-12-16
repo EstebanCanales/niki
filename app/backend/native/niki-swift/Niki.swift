@@ -3,15 +3,10 @@ import AppKit
 import AVFoundation
 
 struct ChatLine: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let role: String
-    let text: String
-    /// Los pasos que dio el agente para esta respuesta.
-    var steps = AgentSteps()
-    /// Hermes terminó el turno sin errores ("Hecho y verificado").
-    var verified = false
-    /// La respuesta vino del botón "Pensar más".
-    var thoughtThrough = false
+    var text: String
+    var sources: [URL] = []
 }
 
 @MainActor final class NikiModel: NSObject, ObservableObject {
@@ -25,64 +20,197 @@ struct ChatLine: Identifiable {
     @Published var expanded = false
     @Published var inCall = false
     @Published var useHermes = false
+    @Published var webSearchEnabled = true {
+        didSet { UserDefaults.standard.set(webSearchEnabled, forKey: "hestia.webSearch") }
+    }
+    @Published var hybridRouting = false {
+        didSet { UserDefaults.standard.set(hybridRouting, forKey: "hestia.hybridRouting") }
+    }
     @Published private(set) var approval: HermesApproval?
-    @Published private(set) var toolProgress: String?
-    @Published private(set) var liveSteps = AgentSteps()
+    @Published private(set) var calendarDay: Date?
+    private var reopenChatAfterCall = false
     private let hermes = HermesBridge()
     private let sessionID = UUID().uuidString
     var canUseHermes: Bool { hermes != nil }
     var resizePanel: ((Bool, Bool) -> Void)?
     @Published private(set) var transcript = ""
+    @Published private(set) var stableCaption = ""
+    @Published private(set) var provisionalCaption = ""
+    private var draft = TranscriptDraft()
+    private var voiceEvidenceAt: ContinuousClock.Instant?
+    private var firstPartialAt: ContinuousClock.Instant?
+    private var finalTranscriptAt: ContinuousClock.Instant?
+    @Published var speechLanguage: SpeechLanguage = .spanish {
+        didSet { UserDefaults.standard.set(speechLanguage.rawValue, forKey: "hestia.speechLanguage") }
+    }
     @Published private(set) var muted = false
     private let capture = LiveSpeech()
     private var endpointTimer: Timer?
     private var endpoint = VoiceEndpoint()
     private var latestLevel = 0.0
+    @Published var diagnosticsEnabled = false
+    @Published private(set) var diagnostics = HestiaDiagnostics.Snapshot()
+    private var interruption = VoiceInterruption()
+    private let assumeHeadphones = ProcessInfo.processInfo.environment["NIKI_ASSUME_HEADPHONES"] == "1"
+    private var duplexCapture: Bool { capture.protectsAgainstEcho || assumeHeadphones }
+    private var mayInterruptReply: Bool {
+        guard isVoiceReply, busy || speakingChunk || preparingVoice || speaker.isSpeaking || capture.isSpeaking else { return false }
+        return (!capture.isSpeaking && !speaker.isSpeaking) || duplexCapture
+    }
     private var replyTask: Task<Void, Never>?
     private var isVoiceReply = false
     private var pendingVoice: [String] = []
+    private var pendingVoiceTrace: VoiceTurnTrace?
+    private var activeVoiceTrace: VoiceTurnTrace?
+    private let adaptiveEndpoint = ProcessInfo.processInfo.environment["HESTIA_ADAPTIVE_TURNS"] == "1"
+    private let earlyEndpoint = ProcessInfo.processInfo.environment["NIKI_EXPERIMENT_EARLY_ENDPOINT"] == "1"
     private var captureGeneration = 0
     private var callGeneration = 0
     private let speaker = AVSpeechSynthesizer()
     private var audioPlayer: AVAudioPlayer?
     private var voiceSynthesis: Task<Void, Never>?
+    private var queuedSpeech: [String] = []
+    private var prefetchedSpeech: (text: String, language: SpeechLanguage, work: Task<Data, Error>)?
+    private var spokenLineID: UUID?
+    private var spokenSources: [URL] = []
+    private var speakingChunk = false
     @Published private(set) var preparingVoice = false
     @Published var voiceStyle: VoiceStyle = .conversation {
         didSet { UserDefaults.standard.set(voiceStyle.rawValue, forKey: "niki.voiceStyle") }
     }
     private let base = URL(string: ProcessInfo.processInfo.environment["NIKI_AI_URL"] ?? "http://127.0.0.1:11434")!
-    private let model = ProcessInfo.processInfo.environment["NIKI_AI_MODEL"] ?? "llama3.2:3b"
+    private let modelOverride = ProcessInfo.processInfo.environment["NIKI_AI_MODEL"]
+    @Published private(set) var installedModels: Set<String> = []
+    private var lastModelRefresh: ContinuousClock.Instant?
+    private var warmingModel: String?
+    private var lastWarm: (model: String, time: ContinuousClock.Instant)?
+    @Published var preferredModel = "" {
+        didSet { UserDefaults.standard.set(preferredModel, forKey: "niki.localModel") }
+    }
+    @Published var romanticTone = true {
+        didSet { UserDefaults.standard.set(romanticTone, forKey: "niki.romanticTone") }
+    }
+    @Published var readTextReplies = false {
+        didSet { UserDefaults.standard.set(readTextReplies, forKey: "niki.readTextReplies") }
+    }
+
+    static let localChoices: [(id: String, name: String)] = [
+        ("dolphin3:latest", "Dolphin 3 · 8B"),
+        ("dolphin-phi:latest", "Dolphin Phi · 2,7B"),
+        ("llama3.2:3b", "Llama 3.2 · 3B"),
+    ]
+    var model: String {
+        if let modelOverride { return modelOverride }
+        if !preferredModel.isEmpty { return preferredModel }
+        return installedModels.contains("dolphin3:latest") ? "dolphin3:latest" : "dolphin-phi:latest"
+    }
+
+    private var usesLocalOllama: Bool {
+        base.scheme == "http" && base.host == "127.0.0.1" && base.port == 11434
+    }
+
+    func refreshLocalModels(force: Bool = false) async {
+        guard modelOverride == nil, usesLocalOllama else { return }
+        if !force, let lastModelRefresh, lastModelRefresh.duration(to: .now) < .seconds(30) { return }
+        lastModelRefresh = .now
+        struct Tags: Decodable {
+            struct Model: Decodable { let name: String }
+            let models: [Model]
+        }
+        var request = URLRequest(url: base.appending(path: "api/tags"))
+        request.timeoutInterval = 2
+        if let (data, response) = try? await URLSession.shared.data(for: request),
+           (response as? HTTPURLResponse)?.statusCode == 200,
+           let tags = try? JSONDecoder().decode(Tags.self, from: data) {
+            installedModels = Set(tags.models.map(\.name))
+        }
+    }
+
+    func warmLocalModel() async {
+        guard usesLocalOllama, (!useHermes || hybridRouting), !busy, warmingModel == nil else { return }
+        await refreshLocalModels()
+        guard (!useHermes || hybridRouting), !busy, warmingModel == nil else { return }
+        let name = model
+        guard Self.localChoices.contains(where: { $0.id == name }) else { return }
+        if let lastWarm, lastWarm.model == name, lastWarm.time.duration(to: .now) < .seconds(240) { return }
+        var request = URLRequest(url: base.appending(path: "api/generate"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 45
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "model": name, "prompt": "", "stream": false, "keep_alive": "5m",
+        ])
+        warmingModel = name
+        defer { warmingModel = nil }
+        if let (_, response) = try? await URLSession.shared.data(for: request),
+           (response as? HTTPURLResponse)?.statusCode == 200 {
+            lastWarm = (name, .now)
+        }
+    }
 
     override init() {
         super.init()
+        if let value = UserDefaults.standard.string(forKey: "hestia.speechLanguage"),
+           let language = SpeechLanguage(rawValue: value) { speechLanguage = language }
+        webSearchEnabled = UserDefaults.standard.object(forKey: "hestia.webSearch") as? Bool ?? true
+        hybridRouting = UserDefaults.standard.bool(forKey: "hestia.hybridRouting")
+        romanticTone = UserDefaults.standard.object(forKey: "niki.romanticTone") as? Bool ?? true
+        preferredModel = UserDefaults.standard.string(forKey: "niki.localModel") ?? ""
+        readTextReplies = UserDefaults.standard.bool(forKey: "niki.readTextReplies")
         if let saved = UserDefaults.standard.string(forKey: "niki.voiceStyle"),
            let style = VoiceStyle(rawValue: saved) { voiceStyle = style }
     }
 
     func speakText(_ text: String) {
+        speakText(text, trace: nil)
+    }
+
+    private func speakText(
+        _ text: String, trace: VoiceTurnTrace?, prepared: Task<Data, Error>? = nil,
+        onComplete: (() -> Void)? = nil
+    ) {
+        let text = SpokenReply.clean(text)
+        guard !text.isEmpty else { trace?.finish(.failed); onComplete?(); return }
         voiceSynthesis?.cancel()
         capture.stopSpeaking()
         speaker.stopSpeaking(at: .immediate)
         audioPlayer?.stop()
         preparingVoice = false
-        guard voiceStyle != .system else { speakSystem(text); return }
         let style = voiceStyle
+        let language = speechLanguage
+        guard style != .system else { speakSystem(text, trace: trace, onComplete: onComplete); return }
         preparingVoice = true
         voiceSynthesis = Task {
             do {
-                let data = try await NeuralVoice.shared.synthesize(text, style: style)
+                let data: Data
+                if let prepared {
+                    data = try await withTaskCancellationHandler {
+                        try await prepared.value
+                    } onCancel: {
+                        prepared.cancel()
+                    }
+                } else {
+                    data = try await NeuralVoice.shared.synthesize(text, style: style, language: language)
+                }
                 try Task.checkCancellation()
+                trace?.mark(.firstWAV)
                 preparingVoice = false
                 if inCall {
-                    let resume = recording && !capture.protectsAgainstEcho
+                    let resume = recording && !duplexCapture
                     if resume { stopCapture(keepTranscript: true) }
-                    if try capture.speakWav(data, onComplete: { [weak self] in
+                    if capture.speakWav(data, onComplete: { [weak self] in
                         guard let self else { return }
                         if resume && self.inCall && !self.muted { self.startCapture() }
+                        onComplete?()
                         self.sendPendingVoice()
-                    }) { return }
+                    }) {
+                        trace?.mark(.playbackHandoff)
+                        trace?.finish(.scheduled)
+                        prepareNextSpeechChunk()
+                        return
+                    }
                     if resume { startCapture() }
-                    speakSystem(text)
+                    speakSystem(text, trace: trace, onComplete: onComplete)
                     return
                 }
                 let player = try AVAudioPlayer(data: data)
@@ -93,52 +221,118 @@ struct ChatLine: Identifiable {
                 preparingVoice = false
                 self.error = "No se pudo usar \(style.title). Se usó la voz de macOS."
                 if inCall && !muted && !recording { startCapture() }
-                speakSystem(text)
+                speakSystem(text, trace: trace, onComplete: onComplete)
             }
         }
     }
 
-    private func speakSystem(_ text: String) {
+    private func speakSystem(_ text: String, trace: VoiceTurnTrace?, onComplete: (() -> Void)? = nil) {
+        trace?.finish(.systemRequested)
         speaker.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "es-MX") ?? AVSpeechSynthesisVoice(language: "es-ES")
+        utterance.voice = speechLanguage.locales.lazy.compactMap { AVSpeechSynthesisVoice(language: $0) }.first
         utterance.rate = 0.48
         if inCall {
-            let resumeCapture = recording && !capture.protectsAgainstEcho
+            let resumeCapture = recording && !duplexCapture
             if resumeCapture { stopCapture(keepTranscript: true) }
             if capture.speak(utterance, onComplete: { [weak self] in
                 guard let self else { return }
                 if resumeCapture && self.inCall && !self.muted { self.startCapture() }
+                onComplete?()
                 self.sendPendingVoice()
             }) { return }
             if resumeCapture { startCapture() }
         }
         speaker.speak(utterance)
+        if let onComplete {
+            voiceSynthesis = Task {
+                do {
+                    try await Task.sleep(for: .milliseconds(100))
+                    while speaker.isSpeaking { try await Task.sleep(for: .milliseconds(80)) }
+                    onComplete()
+                    sendPendingVoice()
+                } catch {}
+            }
+        }
     }
 
-    /// Con `thinkMore` es el botón "Pensar más": la misma pregunta otra vez, por el agente
-    /// completo y con razonamiento alto. No se repite la pregunta en el chat; la respuesta
-    /// nueva queda debajo de la anterior, que sigue en el historial para que Hermes la revise.
-    func send(_ value: String? = nil, speak: Bool = false, thinkMore: Bool = false) {
+    private func enqueueSpeech(_ phrases: [String]) {
+        queuedSpeech.append(contentsOf: phrases.map(SpokenReply.clean).filter { !$0.isEmpty })
+        playNextSpeechChunk()
+        prepareNextSpeechChunk()
+    }
+
+    private func prepareNextSpeechChunk() {
+        guard voiceStyle == .conversation, speakingChunk, capture.isSpeaking,
+              prefetchedSpeech == nil, let next = queuedSpeech.first else { return }
+        let language = speechLanguage
+        prefetchedSpeech = (next, language, Task {
+            try await NeuralVoice.shared.synthesize(next, style: .conversation, language: language)
+        })
+    }
+
+    private func playNextSpeechChunk() {
+        guard inCall, !speakingChunk, !queuedSpeech.isEmpty else { return }
+        speakingChunk = true
+        let next = queuedSpeech.removeFirst()
+        let prepared = prefetchedSpeech
+        prefetchedSpeech = nil
+        let canReuse = voiceStyle == .conversation && prepared?.language == speechLanguage && prepared?.text == next
+        let matchingWork = canReuse ? prepared?.work : nil
+        if matchingWork == nil { prepared?.work.cancel() }
+        activeVoiceTrace?.mark(.firstPhrase)
+        speakText(next, trace: activeVoiceTrace, prepared: matchingWork) { [weak self] in
+            guard let self else { return }
+            recordSpokenPhrase(next)
+            speakingChunk = false
+            playNextSpeechChunk()
+        }
+    }
+
+    private func recordSpokenPhrase(_ phrase: String) {
+        if let index = lines.lastIndex(where: { $0.id == spokenLineID }) {
+            lines[index].text += " " + phrase
+        } else {
+            let line = ChatLine(role: "assistant", text: phrase, sources: spokenSources)
+            spokenLineID = line.id
+            lines.append(line)
+        }
+    }
+
+    func send(_ value: String? = nil, speak: Bool = false, trace: VoiceTurnTrace? = nil) {
         let message = (value ?? input).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty, !busy else { return }
-        if !thinkMore {
-            lines.append(ChatLine(role: "user", text: message))
-            input = ""
-        }
+        lines.append(ChatLine(role: "user", text: message))
+        input = ""
         error = nil
+        if let day = CalendarRequest.date(for: message) {
+            trace?.dispatch(.calendar)
+            trace?.finish(.calendar)
+            calendarDay = day
+            resizePanel?(false, inCall)
+            return
+        }
+        let wantsWeb = HestiaRoute.requiresWeb(message)
+        if wantsWeb && (!webSearchEnabled || hermes == nil) {
+            error = webSearchEnabled ? "La búsqueda necesita el puente de Hermes." : "La búsqueda web está desactivada en Ajustes."
+            trace?.finish(.failed)
+            return
+        }
         busy = true
         liveReply = ""
-        liveSteps = AgentSteps()
         let generation = callGeneration
         isVoiceReply = speak
+        if speak {
+            spokenLineID = nil
+            spokenSources = []
+        }
+        let bridge = wantsWeb || HestiaRoute.useHermes(message, enabled: useHermes, hybrid: hybridRouting) ? hermes : nil
+        trace?.dispatch(bridge == nil ? .local : .hermes)
         replyTask = Task {
             defer {
                 if !Task.isCancelled && (!speak || generation == callGeneration) {
                     replyTask = nil
                     approval = nil
-                    toolProgress = nil
-                    liveSteps = AgentSteps()
                     busy = false
                     liveReply = ""
                     sendPendingVoice()
@@ -146,46 +340,54 @@ struct ChatLine: Identifiable {
             }
             do {
                 let answer: String
-                if useHermes, let hermes {
-                    answer = try await hermes.reply(input: message, messages: lines.map { ["role": $0.role, "content": $0.text] }, sessionID: sessionID, voice: speak, thinkMore: thinkMore) { [weak self] approval in
+                let streamSpokenReply = speak && bridge == nil
+                var speechChunks = SpeechChunks()
+                if let hermes = bridge {
+                    let history = wantsWeb ? [] : lines.map { ["role": $0.role, "content": $0.text] }
+                    answer = try await hermes.reply(input: message, messages: history, sessionID: sessionID, voice: speak, webSearch: wantsWeb) { [weak self] approval in
                         guard let self, !Task.isCancelled else { return }
                         self.approval = approval
                         if approval != nil {
                             expanded = true
                             resizePanel?(true, inCall)
                         }
-                    } onProgress: { [weak self] progress in
-                        if !Task.isCancelled { self?.toolProgress = progress }
-                    } onSteps: { [weak self] steps in
-                        if !Task.isCancelled { self?.liveSteps = steps }
+                    } onProgress: { _ in
                     } onText: { [weak self] partial in
-                        if !Task.isCancelled { self?.liveReply = partial }
+                        guard !Task.isCancelled else { return }
+                        if !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { trace?.mark(.firstText) }
+                        self?.liveReply = partial
                     }
                 } else {
+                let model = self.model
                 var request = URLRequest(url: base.appendingPathComponent("v1/chat/completions"))
                 request.httpMethod = "POST"
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 if let key = ProcessInfo.processInfo.environment["NIKI_AI_API_KEY"], !key.isEmpty {
                     request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
                 }
-                let persona = """
-                Sos Niki, la compañera y asistente personal de Esteban. Hablás español natural, con calidez, humor suave y personalidad propia. Te gusta escuchar, recordar el hilo de la charla y acompañarlo mientras trabaja. Podés ser cariñosa cuando él lo quiera, sin fingir ser humana ni exigirle atención. Si solo quiere conversar, conversá; no conviertas todo en una tarea ni hagas preguntas en cada respuesta.
-
-                Si te pregunta qué modelo usás, el identificador de este modelo local es \(model). Tu nombre como asistente sigue siendo Niki.
-
-                Para trabajar, ayudalo a pensar, organizar tareas, escribir y mejorar notas. Sé concreta, tomá iniciativa dentro de lo que realmente podés hacer y adaptate a su forma de hablar. Contestá brevemente salvo que pida detalle. En voz, usá frases que se escuchen naturales, sin listas ni formato.
-
-                En esta conexión solo podés conversar: no tenés acceso a herramientas, archivos, aplicaciones, memoria persistente ni a Hermes. Nunca afirmes que ejecutaste, guardaste, viste o cambiaste algo. Si pide una acción real, explicá brevemente que necesitás la conexión de herramientas y ofrecé ayudar a preparar el siguiente paso.
-                """
-                let messages = [["role": "system", "content": persona]] + lines.map { ["role": $0.role, "content": $0.text] }
+                let persona = HestiaPersona.bundled.instructions(model: model, romantic: romanticTone, voice: speak)
+                // Phi has a short context. Preserve the current question and trim only older turns.
+                var history = Array(lines.suffix(20))
+                if model.hasPrefix("dolphin-phi") {
+                    var characters = history.reduce(0) { $0 + $1.text.utf8.count }
+                    while characters > 3_200 && history.count > 1 {
+                        characters -= history.removeFirst().text.utf8.count
+                    }
+                    if history.count > 1 && history.first?.role == "assistant" { history.removeFirst() }
+                }
+                let messages = [["role": "system", "content": persona]] + history.map { ["role": $0.role, "content": $0.text] }
                 request.timeoutInterval = 120
-                request.httpBody = try JSONSerialization.data(withJSONObject: ["model": model, "messages": messages, "stream": true])
+                request.httpBody = try JSONSerialization.data(withJSONObject: [
+                    "model": model, "messages": messages, "stream": true, "max_tokens": speak ? 150 : 500,
+                ])
                 let (bytes, response) = try await URLSession.shared.bytes(for: request)
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.mimeType == "text/event-stream" else {
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     throw Failure.message("El modelo local no pudo abrir la respuesta (HTTP \(status)).")
                 }
                 var complete = false
+                var draft = ""
+                var paint = StreamPaint()
                 for try await line in bytes.lines {
                     try Task.checkCancellation()
                     let event = try ChatStream.decode(line)
@@ -193,39 +395,51 @@ struct ChatLine: Identifiable {
                         complete = true
                         break
                     }
-                    if case .text(let fragment) = event { liveReply += fragment }
+                    if case .text(let fragment) = event {
+                        if !fragment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { trace?.mark(.firstText) }
+                        draft += fragment
+                        if streamSpokenReply { enqueueSpeech(speechChunks.push(fragment)) }
+                        if paint.shouldPaint() { liveReply = draft }
+                    }
                 }
                 guard complete else { throw Failure.message("La respuesta del modelo se cortó antes de terminar.") }
-                answer = liveReply
+                answer = draft
                 }
                 try Task.checkCancellation()
                 guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.message("Hermes no devolvió una respuesta.") }
-                guard !answer.contains(ExecStatus.noActions) else { throw Failure.message(answer.replacingOccurrences(of: ExecStatus.noActions, with: "").trimmingCharacters(in: .whitespacesAndNewlines)) }
-                let visibleAnswer = ExecStatus.visible(answer)
-                lines.append(ChatLine(role: "assistant", text: visibleAnswer, steps: liveSteps,
-                                      verified: useHermes && ExecStatus.isVerified(answer), thoughtThrough: thinkMore))
-                if speak { speakText(visibleAnswer) }
+                guard !answer.contains("[[exec_status:sin_acciones|hermes]]") else { throw Failure.message(answer.replacingOccurrences(of: "[[exec_status:sin_acciones|hermes]]", with: "").trimmingCharacters(in: .whitespacesAndNewlines)) }
+                let visibleAnswer = answer
+                    .replacingOccurrences(of: "[[exec_status:verificada|hermes]]", with: "")
+                    .replacingOccurrences(of: "[[exec_status:parcial|hermes]]", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let sources = wantsWeb ? SpokenReply.sources(in: visibleAnswer) : []
+                if speak {
+                    spokenSources = sources
+                    enqueueSpeech([streamSpokenReply ? speechChunks.finish() : visibleAnswer])
+                } else {
+                    lines.append(ChatLine(role: "assistant", text: visibleAnswer, sources: sources))
+                    if readTextReplies && !inCall { speakText(visibleAnswer) }
+                }
             } catch {
+                trace?.finish(Task.isCancelled ? .cancelled : .failed)
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
     }
 
-    /// El botón "Pensar más" de una respuesta: busca la pregunta que la originó.
-    func thinkMore(about line: ChatLine) {
-        guard useHermes, !busy, let index = lines.firstIndex(where: { $0.id == line.id }),
-              let question = lines[..<index].last(where: { $0.role == "user" })?.text else { return }
-        send(question, thinkMore: true)
+    func closeCalendar() {
+        calendarDay = nil
+        resizePanel?(expanded, inCall)
     }
 
     func stopReply() {
         replyTask?.cancel()
         replyTask = nil
+        isVoiceReply = false
         approval = nil
-        toolProgress = nil
-        liveSteps = AgentSteps()
         busy = false
         liveReply = ""
+        stopSpeaking()
     }
 
     func resolveApproval(allow: Bool) {
@@ -247,8 +461,10 @@ struct ChatLine: Identifiable {
             return
         }
 
+        reopenChatAfterCall = expanded
         inCall = true
-        expanded = true
+        expanded = false
+        calendarDay = nil
         muted = false
         error = nil
         resizePanel?(expanded, true)
@@ -263,6 +479,10 @@ struct ChatLine: Identifiable {
                 return
             }
             startCapture()
+            if recording, voiceStyle == .conversation {
+                let language = speechLanguage
+                Task { await NeuralVoice.shared.warmConversation(language: language) }
+            }
         }
     }
 
@@ -292,17 +512,31 @@ struct ChatLine: Identifiable {
         let priorText = transcript
         let generation = captureGeneration
         do {
-            try capture.start(onLevel: { [weak self] level in
+            try capture.start(language: speechLanguage, onLevel: { [weak self] level in
                 guard let self, generation == captureGeneration else { return }
                 latestLevel = level
+                if voiceEvidenceAt == nil && level > 0.0035 { voiceEvidenceAt = .now }
+                interruption.observe(level, duringReply: mayInterruptReply)
             }, onText: { [weak self] text, final in
                 guard let self, generation == captureGeneration else { return }
-                let nextText = [priorText, VoiceEndpoint.spokenText(text)].filter { !$0.isEmpty }.joined(separator: " ")
-                if nextText != transcript { endpoint.speechChanged() }
+                let clean = VoiceEndpoint.spokenText(text)
+                if !clean.isEmpty {
+                    if final { finalTranscriptAt = .now }
+                    else if firstPartialAt == nil { firstPartialAt = .now }
+                }
+                draft.update(clean, final: final)
+                let nextText = [priorText, clean].filter { !$0.isEmpty }.joined(separator: " ")
+                stableCaption = [priorText, draft.stable].filter { !$0.isEmpty }.joined(separator: " ")
+                provisionalCaption = draft.provisional
+                let changed = nextText != transcript
+                if changed { endpoint.speechChanged() }
                 transcript = nextText
+                if changed && !nextText.isEmpty && mayInterruptReply && interruption.consumeTranscriptEvidence() {
+                    stopReply()
+                }
                 if final {
                     if nextText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { startCapture() }
-                    else { submitVoice() }
+                    else { submitVoice(trigger: .recognizer) }
                 }
             }, onError: { [weak self] issue in
                 guard let self else { return }
@@ -325,27 +559,52 @@ struct ChatLine: Identifiable {
         resizePanel?(expanded, inCall)
     }
 
+    func refreshDiagnostics() {
+        guard diagnosticsEnabled else { return }
+        diagnostics = HestiaDiagnostics.Snapshot(
+            input: Array((diagnostics.input + [latestLevel]).suffix(60)),
+            playback: capture.isSpeaking || speaker.isSpeaking,
+            echoProtection: capture.protectsAgainstEcho,
+            dropped: capture.inputDrops, phrases: queuedSpeech.count,
+            buffers: capture.queuedOutputBuffers, marks: activeVoiceTrace?.marks ?? [:],
+            residentBytes: HestiaDiagnostics.residentBytes()
+        )
+    }
+
     private func checkVoiceLevel() {
         guard recording else { return }
         voiceLevel = min(1, latestLevel * 14)
-        if endpoint.shouldSend(level: latestLevel, hasText: !transcript.isEmpty) { submitVoice() }
+        let clearBoundary = earlyEndpoint && (transcript.hasSuffix("?") || transcript.hasSuffix("!"))
+        if endpoint.shouldSend(level: latestLevel, hasText: !transcript.isEmpty,
+                               clearBoundary: clearBoundary, hypothesis: adaptiveEndpoint ? transcript : nil) {
+            submitVoice(trigger: .silence)
+        }
         sendPendingVoice()
     }
 
-    func submitVoice() {
+    func submitVoice(trigger: VoiceTurnTrace.Trigger = .manual) {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard inCall, !text.isEmpty else { return }
+        if pendingVoice.isEmpty {
+            pendingVoiceTrace = VoiceTurnTrace.start(trigger: trigger, evidence: endpoint.lastSpeech, visible: diagnosticsEnabled)
+            if let voiceEvidenceAt { pendingVoiceTrace?.mark(.firstVoiceEvidence, at: voiceEvidenceAt) }
+            if let firstPartialAt { pendingVoiceTrace?.mark(.firstPartial, at: firstPartialAt) }
+            if let finalTranscriptAt { pendingVoiceTrace?.mark(.asrFinal, at: finalTranscriptAt) }
+            pendingVoiceTrace?.mark(.endpoint)
+        }
         pendingVoice.append(text)
-        transcript = ""
+        clearTranscript()
         if !muted { startCapture() }
         sendPendingVoice()
     }
 
     private func sendPendingVoice() {
-        guard inCall, !busy, !preparingVoice, !speaker.isSpeaking, !capture.isSpeaking, !pendingVoice.isEmpty else { return }
+        guard inCall, !busy, !preparingVoice, !speakingChunk, !speaker.isSpeaking, !capture.isSpeaking, !pendingVoice.isEmpty else { return }
         let text = pendingVoice.joined(separator: "\n")
         pendingVoice.removeAll()
-        send(text, speak: true)
+        activeVoiceTrace = pendingVoiceTrace
+        pendingVoiceTrace = nil
+        send(text, speak: true, trace: activeVoiceTrace)
     }
 
     private func stopCapture(keepTranscript: Bool = false) {
@@ -356,10 +615,27 @@ struct ChatLine: Identifiable {
         recording = false
         voiceLevel = 0
         latestLevel = 0
-        if !keepTranscript { transcript = "" }
+        interruption.reset()
+        draft = TranscriptDraft()
+        if !keepTranscript { clearTranscript() }
+    }
+
+    private func clearTranscript() {
+        transcript = ""
+        stableCaption = ""
+        provisionalCaption = ""
+        voiceEvidenceAt = nil
+        firstPartialAt = nil
+        finalTranscriptAt = nil
     }
 
     func stopSpeaking() {
+        activeVoiceTrace?.finish(.cancelled)
+        activeVoiceTrace = nil
+        queuedSpeech.removeAll()
+        prefetchedSpeech?.work.cancel()
+        prefetchedSpeech = nil
+        speakingChunk = false
         voiceSynthesis?.cancel()
         preparingVoice = false
         audioPlayer?.stop()
@@ -371,15 +647,25 @@ struct ChatLine: Identifiable {
 
     func endCall() {
         callGeneration += 1
-        if isVoiceReply { stopReply() }
+        inCall = false
+        diagnostics = HestiaDiagnostics.Snapshot()
+        expanded = reopenChatAfterCall
         pendingVoice.removeAll()
+        pendingVoiceTrace?.finish(.cancelled)
+        pendingVoiceTrace = nil
+        activeVoiceTrace?.finish(.cancelled)
+        activeVoiceTrace = nil
+        queuedSpeech.removeAll()
+        prefetchedSpeech?.work.cancel()
+        prefetchedSpeech = nil
+        speakingChunk = false
+        if isVoiceReply { stopReply() }
         voiceSynthesis?.cancel()
         preparingVoice = false
         audioPlayer?.stop()
         stopCapture()
         capture.stop()
         speaker.stopSpeaking(at: .immediate)
-        inCall = false
         muted = false
         resizePanel?(expanded, false)
     }
@@ -421,7 +707,7 @@ struct Orb: View {
             }
         }
             .frame(width: 36, height: 36).shadow(color: .pink.opacity(0.4), radius: 5)
-            .accessibilityLabel("Niki")
+            .accessibilityLabel("Hestia")
         }
     }
 }
@@ -429,27 +715,39 @@ struct ContentView: View {
     @ObservedObject var model: NikiModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82) }
+    private func approvalCard(_ approval: HermesApproval) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(approval.title).fontWeight(.semibold)
+            Text(approval.detail).textSelection(.enabled).lineLimit(3)
+            HStack {
+                Button("Rechazar") { model.resolveApproval(allow: false) }
+                Button("Permitir una vez") { model.resolveApproval(allow: true) }
+                    .disabled(!approval.choices.contains("once"))
+            }
+        }.padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Orb(audioLevel: model.voiceLevel, listening: model.recording, thinking: model.busy).frame(width: 48, height: 48)
                     .glassEffect(.regular, in: .circle)
                 Button {
-                    model.expanded.toggle()
+                    if model.calendarDay != nil { model.closeCalendar() }
+                    else { model.expanded.toggle() }
                     model.resizePanel?(model.expanded, model.inCall)
                 } label: { Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 17, weight: .medium)).frame(width: 48, height: 48).contentShape(Circle()) }
-                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).help("Conversación")
+                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).help("Conversación").disabled(model.inCall)
                 Button { model.toggleVoice() } label: {
                     Image(systemName: model.recording ? "mic.fill" : "waveform")
                         .font(.system(size: 17, weight: .medium)).foregroundStyle(model.recording ? Color.pink : Color.primary)
                         .frame(width: 48, height: 48).contentShape(Circle())
                 }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
-                    .help(model.recording ? "Terminar mensaje de voz" : "Hablar con Niki").disabled(model.busy)
+                    .help(model.recording ? "Terminar mensaje de voz" : "Hablar con Hestia").disabled(model.busy)
             }
             if model.inCall {
                 HStack(spacing: 12) {
                     Circle().fill(model.recording ? Color.pink : Color.secondary).frame(width: 7, height: 7)
-                    Text(model.preparingVoice ? "Preparando voz" : model.recording ? "Escuchando" : model.busy ? "Niki está pensando" : "En llamada").font(.system(size: 12, weight: .medium))
                     if model.recording {
                         HStack(spacing: 2) {
                             ForEach(0..<5) { index in
@@ -462,17 +760,58 @@ struct ContentView: View {
                     Spacer()
                     Button(model.muted ? "Activar micrófono" : "Mutear") { model.toggleMute() }
                     Button("Enviar") { model.submitVoice() }.disabled(model.transcript.isEmpty)
-                    Button { model.stopSpeaking() } label: { Image(systemName: "speaker.slash") }.help("Interrumpir voz")
+                    Button { model.stopReply() } label: { Image(systemName: "speaker.slash") }.help("Interrumpir a Hestia")
                     Button { model.endCall() } label: { Image(systemName: "phone.down.fill").foregroundStyle(.red) }.help("Terminar llamada")
                 }.buttonStyle(.plain).padding(.horizontal, 16).frame(height: 44)
                     .glassEffect(.regular, in: .capsule)
+                    .transition(.opacity.combined(with: .offset(y: -6)))
+                if !model.transcript.isEmpty || !model.liveReply.isEmpty {
+                    let separator = model.stableCaption.isEmpty || model.provisionalCaption.isEmpty ? "" : " "
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !model.transcript.isEmpty {
+                            Text("\(Text(model.stableCaption))\(Text(separator + model.provisionalCaption).foregroundStyle(.secondary))")
+                                .lineLimit(3)
+                        }
+                        if !model.liveReply.isEmpty {
+                            Text(model.liveReply).foregroundStyle(.pink).lineLimit(3)
+                        }
+                    }.font(.callout).frame(width: 322, alignment: .leading).padding(12)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                }
+                if let approval = model.approval { approvalCard(approval).frame(width: 350) }
             }
-            if model.expanded {
+            if let day = model.calendarDay {
+                CalendarCard(day: day) { model.closeCalendar() }
+                    .id(day)
+                    .transition(.opacity.combined(with: .offset(y: -6)))
+            } else if model.expanded && !model.inCall {
                 VStack(spacing: 0) {
                     HStack(spacing: 6) {
                         Text("Conversación").font(.system(size: 14, weight: .semibold))
                         Spacer()
                         Menu {
+                            Picker("Modelo local", selection: $model.preferredModel) {
+                                Text("Dolphin automático").tag("")
+                                ForEach(NikiModel.localChoices.filter { model.installedModels.contains($0.id) }, id: \.id) { option in
+                                    Text(option.name).tag(option.id)
+                                }
+                            }
+                            Button("Actualizar modelos") { Task { await model.refreshLocalModels(force: true); await model.warmLocalModel() } }
+                        } label: {
+                            Image(systemName: "cpu")
+                        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            .help("Modelo local: " + model.model).accessibilityLabel("Elegir modelo local")
+                            .disabled(model.busy || model.useHermes)
+                        Menu {
+                            Toggle("Tono romántico", isOn: $model.romanticTone)
+                            Toggle("Buscar en internet cuando lo pidas", isOn: $model.webSearchEnabled)
+                            Toggle("Hermes solo para solicitudes explícitas", isOn: $model.hybridRouting)
+                                .disabled(!model.canUseHermes)
+                            Toggle("Leer también las respuestas escritas", isOn: $model.readTextReplies)
+                            Divider()
+                            Picker("Idioma del micrófono", selection: $model.speechLanguage) {
+                                ForEach(SpeechLanguage.allCases) { language in Text(language.title).tag(language) }
+                            }
                             Picker("Voz", selection: $model.voiceStyle) {
                                 ForEach(VoiceStyle.allCases) { style in Text(style.title).tag(style) }
                             }
@@ -504,20 +843,20 @@ struct ContentView: View {
                     ScrollViewReader { proxy in
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 18) {
-                                if model.lines.isEmpty { Text("Hola, estoy aquí. ¿En qué pensamos hoy?").foregroundStyle(.secondary).padding(.top, 8) }
+                                if model.lines.isEmpty && model.transcript.isEmpty {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(model.romanticTone ? "Hola, mi vida." : "Hola, soy Hestia.")
+                                            .font(.title2.weight(.semibold))
+                                        Text("Estoy acá contigo.").foregroundStyle(.secondary)
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(16)
+                                        .background(.pink.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+                                }
                                 ForEach(model.lines) { line in
                                     VStack(alignment: .leading, spacing: 5) {
                                         HStack {
-                                            Text(line.role == "user" ? "Tú" : "Niki").font(.caption.weight(.semibold)).foregroundStyle(line.role == "user" ? Color.secondary : Color.pink)
                                             Spacer()
                                             if line.role == "assistant" {
-                                                if model.useHermes && !line.thoughtThrough {
-                                                    Button { model.thinkMore(about: line) } label: { Image(systemName: "brain").font(.caption) }
-                                                        .buttonStyle(.plain).foregroundStyle(.secondary)
-                                                        .disabled(model.busy)
-                                                        .help("Pensar más: rehacer esta respuesta con el agente completo")
-                                                        .accessibilityLabel("Pensar más")
-                                                }
                                                 Button { model.speakText(line.text) } label: { Image(systemName: "speaker.wave.2").font(.caption) }
                                                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Escuchar respuesta")
                                             }
@@ -527,61 +866,33 @@ struct ContentView: View {
                                             } label: { Image(systemName: "document.on.document").font(.caption) }
                                                 .buttonStyle(.plain).foregroundStyle(.secondary).help("Copiar mensaje")
                                         }
-                                        if !line.steps.isEmpty {
-                                            DisclosureGroup {
-                                                StepsView(steps: line.steps)
-                                            } label: {
-                                                Text(line.steps.summary).font(.caption).foregroundStyle(.secondary)
-                                            }
-                                        }
                                         Text(line.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                                        if line.verified || line.thoughtThrough {
-                                            HStack(spacing: 6) {
-                                                if line.thoughtThrough { Chip(text: "Pensado a fondo", symbol: "brain") }
-                                                if line.verified { Chip(text: "Hecho y verificado", symbol: "checkmark.seal") }
-                                            }
+                                        ForEach(line.sources, id: \.self) { source in
+                                            Link(source.host ?? source.absoluteString, destination: source)
+                                                .font(.caption)
+                                                .help(source.absoluteString)
                                         }
-                                    }.id(line.id)
+                                    }.padding(11)
+                                        .background(line.role == "user" ? Color.pink.opacity(0.10) : Color.primary.opacity(0.035),
+                                                    in: RoundedRectangle(cornerRadius: 14))
+                                        .id(line.id)
                                 }
-                                if let approval = model.approval {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Text(approval.title).fontWeight(.semibold)
-                                        Text(approval.detail).textSelection(.enabled)
-                                        HStack {
-                                            Button("Rechazar") { model.resolveApproval(allow: false) }
-                                            Button("Permitir una vez") { model.resolveApproval(allow: true) }
-                                                .disabled(!approval.choices.contains("once"))
+                                if let approval = model.approval { approvalCard(approval) }
+                                if model.busy {
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        HStack(spacing: 7) {
+                                            if model.liveReply.isEmpty { ProgressView().controlSize(.mini) }
+                                            Spacer()
+                                            Button { model.stopReply() } label: { Image(systemName: "stop.circle") }
+                                                .buttonStyle(.plain).help("Detener respuesta")
+                                                .accessibilityLabel("Detener respuesta")
                                         }
-                                    }.padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                                }
-                                if model.inCall && !model.transcript.isEmpty {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Image(systemName: "mic.fill").font(.caption).foregroundStyle(.pink)
-                                            .accessibilityHidden(true)
-                                        Text(model.transcript).foregroundStyle(.secondary)
-                                            .accessibilityLabel("Borrador de voz: " + model.transcript)
+                                        if !model.liveReply.isEmpty {
+                                            Text(model.liveReply).textSelection(.enabled)
+                                        }
                                     }.frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(10)
-                                        .background(.pink.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                                }
-                                if model.busy && !model.liveSteps.isEmpty {
-                                    StepsView(steps: model.liveSteps)
-                                }
-                                if !model.liveReply.isEmpty {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text("Niki").font(.caption.weight(.semibold)).foregroundStyle(.pink)
-                                        Text(model.liveReply).textSelection(.enabled)
-                                    }
-                                }
-                                if model.busy && model.liveReply.isEmpty {
-                                    HStack {
-                                        ProgressView().controlSize(.small)
-                                        if model.liveSteps.isEmpty, let progress = model.toolProgress { Text(progress).font(.caption) }
-                                        Button("Detener") { model.stopReply() }
-                                    }
-                                }
-                                if model.busy && !model.liveReply.isEmpty {
-                                    Button("Detener") { model.stopReply() }
+                                        .padding(11)
+                                        .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
                                 }
                                 Color.clear.frame(height: 1).id("conversation-end")
                                 if let error = model.error { Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
@@ -597,61 +908,42 @@ struct ContentView: View {
                         }.onChange(of: model.lines.count) { _, _ in if let id = model.lines.last?.id { withAnimation(motion) { proxy.scrollTo(id, anchor: .bottom) } } }
                     }
                     HStack(alignment: .bottom, spacing: 10) {
-                        TextField("Escribile a Niki…", text: $model.input, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4).onSubmit { model.send() }
+                        if model.preparingVoice {
+                            Button { model.stopSpeaking() } label: {
+                                Image(systemName: "speaker.slash")
+                            }.buttonStyle(.plain).help("Cancelar voz")
+                        }
+                        TextField("Escribile a Hestia…", text: $model.input, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4).onSubmit { model.send() }
                         Button { model.send() } label: { Image(systemName: "arrow.up.circle.fill").font(.title2).foregroundStyle(.pink) }.buttonStyle(.plain).disabled(model.busy || model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }.padding(14).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16)).padding(12)
                 }.frame(width: 360, height: 460).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
+                    .transition(.opacity.combined(with: .offset(y: -8)))
                     
             } else if let error = model.error {
                 Text(error).font(.caption).foregroundStyle(.red).padding(12).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
             }
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 8)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.inCall)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: model.calendarDay)
+            .onChange(of: model.approval?.id) { _, _ in model.resizePanel?(model.expanded, model.inCall) }
+            .onChange(of: model.preferredModel) { _, _ in Task { await model.warmLocalModel() } }
+            .onChange(of: model.expanded) { _, expanded in
+                if expanded { Task { await model.warmLocalModel() } }
+            }
+            .onChange(of: model.transcript.isEmpty && model.liveReply.isEmpty) { _, _ in
+                if model.inCall { model.resizePanel?(model.expanded, true) }
+            }
             .onChange(of: model.error) { _, _ in model.resizePanel?(model.expanded, model.inCall) }
     }
 }
-/// Los pasos del agente, uno por línea, con un icono según cómo terminó.
-struct StepsView: View {
-    let steps: AgentSteps
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(steps.items) { step in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    switch step.state {
-                    case .running: ProgressView().controlSize(.mini)
-                    case .done: Image(systemName: "checkmark").foregroundStyle(.green)
-                    case .failed: Image(systemName: "xmark").foregroundStyle(.red)
-                    }
-                    Text(step.line).lineLimit(1).truncationMode(.middle)
-                }.font(.caption).foregroundStyle(.secondary)
-                    .accessibilityElement(children: .combine)
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Una marca chica debajo de una respuesta ("Hecho y verificado").
-struct Chip: View {
-    let text: String
-    let symbol: String
-
-    var body: some View {
-        Label(text, systemImage: symbol)
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(.primary.opacity(0.06), in: Capsule())
-    }
-}
-
 final class NikiPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: NikiPanel!
-    private let model = NikiModel()
+    let model = NikiModel()
     let training = LocalTraining()
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let identifier = Bundle.main.bundleIdentifier {
@@ -674,8 +966,15 @@ final class NikiPanel: NSPanel {
         panel.contentView = hosting
         model.resizePanel = { [weak self] chat, call in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                guard let panel = self?.panel else { return }
-                let height: CGFloat = chat ? (call ? 584 : 526) : (call ? 130 : (self?.model.error == nil ? 70 : 155))
+                guard let self, let panel = self.panel else { return }
+                let call = self.model.inCall
+                let height: CGFloat
+                if self.model.calendarDay != nil { height = (call ? 530 : 468) + (call && self.model.approval != nil ? 180 : 0) }
+                else if call {
+                    let captions: CGFloat = self.model.transcript.isEmpty && self.model.liveReply.isEmpty ? 0 : 145
+                    height = (self.model.approval != nil ? 310 : self.model.error != nil ? 205 : 130) + captions
+                }
+                else { height = self.model.expanded ? 526 : self.model.error == nil ? 70 : 155 }
                 var frame = panel.frame
                 frame.origin.y += frame.height - height
                 frame.size.height = height
@@ -683,6 +982,7 @@ final class NikiPanel: NSPanel {
             }
         }
         training.watchIdle { [weak self] in self?.model.inCall ?? true }
+        Task { await model.warmLocalModel() }
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -697,7 +997,12 @@ final class NikiPanel: NSPanel {
 @main struct NikiApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
-        Settings { TrainingSettings(training: delegate.training) }
+        Settings {
+            TabView {
+                TrainingSettings(training: delegate.training).tabItem { Label("Entrenamiento", systemImage: "cpu") }
+                HestiaDiagnostics(model: delegate.model).tabItem { Label("Diagnóstico", systemImage: "waveform.path") }
+            }.frame(minWidth: 460, minHeight: 355)
+        }
     }
 }
 

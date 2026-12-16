@@ -14,6 +14,13 @@ struct HermesApproval: Decodable, Identifiable {
     let choices: [String]
 }
 
+struct HermesStep: Decodable {
+    enum Phase: String, Decodable { case empieza, termina }
+    let estado: Phase
+    let etiqueta: String
+    let error: Bool?
+}
+
 @MainActor
 struct HermesBridge {
     private let base: URL
@@ -26,17 +33,19 @@ struct HermesBridge {
         let settings = try? String(contentsOf: checkout.appending(path: ".env"), encoding: .utf8)
         let localPort = Self.setting("PORT", in: settings).flatMap(Int.init)
         let fallbackAddress = localPort.map { "http://127.0.0.1:" + String($0) }
-        // La clave que genera el backend la primera vez que arranca (.niki/api-key, 600).
-        let generatedKey = (try? String(contentsOf: checkout.appending(path: ".niki/api-key"), encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let localKey = [Self.setting("WRAPPER_API_KEY", in: settings),
-                        Self.setting("CLAWBOT_API_KEY", in: settings),
-                        generatedKey].compactMap { $0 }.first { !$0.isEmpty }
+        let keyFile = environment["NIKI_API_KEY_FILE"].map { URL(fileURLWithPath: $0) }
+            ?? checkout.appending(path: ".niki/api-key")
+        let generatedKey = try? String(contentsOf: keyFile, encoding: .utf8)
+        let localKey = [environment["NIKI_BRIDGE_API_KEY"], environment["NIKI_API_KEY"],
+                        Self.setting("WRAPPER_API_KEY", in: settings),
+                        Self.setting("CLAWBOT_API_KEY", in: settings), generatedKey]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty })
         guard let address = environment["NIKI_BRIDGE_URL"] ?? fallbackAddress,
               let url = URL(string: address), url.scheme == "http", url.host == "127.0.0.1",
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               url.path.isEmpty || url.path == "/",
-              let key = environment["NIKI_BRIDGE_API_KEY"] ?? localKey, !key.isEmpty else { return nil }
+              let key = localKey else { return nil }
         self.base = url
         self.key = key
     }
@@ -60,9 +69,9 @@ struct HermesBridge {
     }
 
     func reply(
-        input: String, messages: [[String: String]], sessionID: String, voice: Bool, thinkMore: Bool = false,
-        onApproval: (HermesApproval?) -> Void, onProgress: (String) -> Void,
-        onSteps: (AgentSteps) -> Void, onText: (String) -> Void
+        input: String, messages: [[String: String]], sessionID: String, voice: Bool, webSearch: Bool = false,
+        onApproval: (HermesApproval?) -> Void, onProgress: (HermesStep) -> Void,
+        onText: (String) -> Void
     ) async throws -> String {
         let (health, healthResponse) = try await session.data(for: request("healthz"))
         guard (healthResponse as? HTTPURLResponse)?.statusCode == 200,
@@ -73,9 +82,8 @@ struct HermesBridge {
 
         let (bytes, response) = try await session.bytes(for: request("chat/stream", body: [
             "input": input, "messages": messages, "sessionId": sessionID,
+            "webSearch": webSearch,
             "channel": voice ? "niki-swift-voice" : "niki-swift",
-            // "Pensar más": la misma pregunta por el agente completo y con razonamiento alto.
-            "pensarMas": thinkMore,
         ]))
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.mimeType == "text/event-stream" else {
@@ -83,8 +91,8 @@ struct HermesBridge {
         }
         var answer = ""
         var complete = false
-        var steps = AgentSteps()
         for try await line in bytes.lines {
+            try Task.checkCancellation()
             guard line.hasPrefix("data:") else { continue }
             let value = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
             if value == "[DONE]" {
@@ -93,8 +101,9 @@ struct HermesBridge {
             }
             let data = Data(value.utf8)
             guard let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            if steps.apply(event) {
-                onSteps(steps)
+            if let payload = event["niki_paso"], JSONSerialization.isValidJSONObject(payload),
+               let step = try? JSONDecoder().decode(HermesStep.self, from: JSONSerialization.data(withJSONObject: payload)) {
+                onProgress(step)
                 continue
             }
             switch event["kind"] as? String {
@@ -103,8 +112,6 @@ struct HermesBridge {
                     onApproval(try JSONDecoder().decode(HermesApproval.self, from: JSONSerialization.data(withJSONObject: payload)))
                 }
             case "approval_resolved": onApproval(nil)
-            case "native_tool_progress":
-                if let label = event["label"] as? String { onProgress(label) }
             default:
                 if let choices = event["choices"] as? [[String: Any]],
                    let delta = choices.first?["delta"] as? [String: Any],

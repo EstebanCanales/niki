@@ -1,7 +1,8 @@
 /**
- * Lo que el agente está haciendo, dicho en castellano para la ventana. Hermes manda
- * `tool.started` con el nombre de la herramienta y un resumen corto de sus argumentos;
- * acá se vuelve "Corriendo un comando · npm test".
+ * Lo que el agente está haciendo, dicho en castellano para la app. Por defecto solo va la
+ * etiqueta: el resumen de argumentos de Hermes ("private-note.txt") y los nombres de
+ * herramientas que no conocemos quedan fuera del stream. La ventana de Tauri pide el
+ * detalle a propósito (`conDetalle`), y aun así se oculta si parece traer un secreto.
  */
 
 /** Un paso del agente tal como lo recibe la ventana en el cuadro `niki_paso`. */
@@ -43,8 +44,7 @@ const MAX_DETALLE = 70;
 export function etiquetaHerramienta(herramienta: string): string {
   const nombre = String(herramienta ?? "").toLowerCase();
   for (const [patron, etiqueta] of ETIQUETAS) if (patron.test(nombre)) return etiqueta;
-  const legible = nombre.replace(/^mcp_[a-z0-9]+_/, "").replace(/[_-]+/g, " ").trim();
-  return legible ? `Usando ${legible}` : "Trabajando";
+  return "Usando una herramienta";
 }
 
 /**
@@ -61,14 +61,18 @@ export function detallePaso(preview: unknown): string | undefined {
 }
 
 /** `tool.started` / `tool.completed` de Hermes → el paso para la ventana. */
-export function pasoDesdeEvento(eventType: string, data: unknown): PasoAgente | null {
+export function pasoDesdeEvento(
+  eventType: string,
+  data: unknown,
+  opciones: { conDetalle?: boolean } = {},
+): PasoAgente | null {
   if (eventType !== "tool.started" && eventType !== "tool.completed") return null;
   const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
   const herramienta = typeof d.tool === "string" ? d.tool : "";
   if (!herramienta || herramienta.startsWith("_")) return null;
   const etiqueta = etiquetaHerramienta(herramienta);
   if (eventType === "tool.started") {
-    const detalle = detallePaso(d.preview);
+    const detalle = opciones.conDetalle ? detallePaso(d.preview) : undefined;
     return { estado: "empieza", etiqueta, ...(detalle ? { detalle } : {}) };
   }
   const segundos = typeof d.duration === "number" && Number.isFinite(d.duration) ? d.duration : undefined;

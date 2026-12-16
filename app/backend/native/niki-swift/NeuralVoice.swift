@@ -8,7 +8,7 @@ enum VoiceStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .conversation: "Daniela · conversación"
+        case .conversation: "Piper · conversación"
         case .studio: "Serena · expresiva"
         case .system: "Voz de macOS"
         }
@@ -18,6 +18,7 @@ enum VoiceStyle: String, CaseIterable, Identifiable {
 actor NeuralVoice {
     static let shared = NeuralVoice()
     private var studio: Worker?
+    private var conversation: Worker?
     private let root: URL
 
     init(root: URL = Bundle.main.bundleURL.deletingLastPathComponent()
@@ -31,11 +32,11 @@ actor NeuralVoice {
         private let output = Pipe()
         private var buffered = Data()
 
-        init(python: URL, script: URL, environment: [String: String]) throws {
+        init(python: URL, script: URL, environment: [String: String], arguments: [String] = []) throws {
             guard FileManager.default.isExecutableFile(atPath: python.path),
                   FileManager.default.fileExists(atPath: script.path) else { throw VoiceError.unavailable }
             process.executableURL = python
-            process.arguments = [script.path]
+            process.arguments = [script.path] + arguments
             process.environment = environment
             process.standardInput = input
             process.standardOutput = output
@@ -43,27 +44,38 @@ actor NeuralVoice {
             try process.run()
         }
 
-        func synthesize(text: String, voice: String, timeout: TimeInterval, closeInput: Bool = false) throws -> Data {
-            var line = try JSONSerialization.data(withJSONObject: ["text": text, "voice": voice, "language": "es"])
+        func synthesize(text: String, voice: String, language: SpeechLanguage, timeout: TimeInterval) throws -> Data {
+            let response = try exchange(["text": text, "voice": voice, "language": language.rawValue], timeout: timeout)
+            guard let encoded = response.audio,
+                  let wav = Data(base64Encoded: encoded), wav.count > 44 else { throw VoiceError.failed }
+            return wav
+        }
+
+        func warm(_ voice: String) throws {
+            _ = try exchange(["voice": voice, "warm": true], timeout: 12)
+        }
+
+        private func exchange(_ payload: [String: Any], timeout: TimeInterval) throws -> VoiceResponse {
+            var line = try JSONSerialization.data(withJSONObject: payload)
             line.append(10)
             let process = self.process
             let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
             defer { deadline.cancel() }
             try input.fileHandleForWriting.write(contentsOf: line)
-            if closeInput { try input.fileHandleForWriting.close() }
             while true {
                 if let end = buffered.firstIndex(of: 10) {
                     let data = Data(buffered[..<end])
                     buffered.removeSubrange(...end)
                     let response = try JSONDecoder().decode(VoiceResponse.self, from: data)
-                    guard response.ok, let encoded = response.audio,
-                          let wav = Data(base64Encoded: encoded), wav.count > 44 else { throw VoiceError.failed }
-                    return wav
+                    guard response.ok else { throw VoiceError.failed }
+                    return response
                 }
-                guard buffered.count < 12_000_000,
-                      let chunk = try output.fileHandleForReading.read(upToCount: 16_384),
-                      !chunk.isEmpty else { throw VoiceError.failed }
+                guard buffered.count < 12_000_000 else { throw VoiceError.failed }
+                // A persistent pipe stays open after each reply. Read the next available
+                // bytes rather than waiting for a fixed count or process termination.
+                let chunk = output.fileHandleForReading.availableData
+                guard !chunk.isEmpty else { throw VoiceError.failed }
                 buffered.append(chunk)
             }
         }
@@ -80,16 +92,55 @@ actor NeuralVoice {
         let audio: String?
     }
 
-    func synthesize(_ text: String, style: VoiceStyle) throws -> Data {
+    private var warmedVoice: SpeechLanguage?
+
+    func warmConversation(language: SpeechLanguage) {
+        guard !Task.isCancelled, warmedVoice != language || conversation?.process.isRunning != true else { return }
+        do {
+            let worker = try conversationWorker()
+            try worker.warm(piperVoice(language))
+            warmedVoice = language
+        } catch {
+            conversation?.stop()
+            conversation = nil
+            warmedVoice = nil
+        }
+    }
+
+    private func conversationWorker() throws -> Worker {
+        if let conversation, conversation.process.isRunning { return conversation }
+        var environment = ProcessInfo.processInfo.environment
+        environment["HF_HUB_OFFLINE"] = "1"
+        environment["TRANSFORMERS_OFFLINE"] = "1"
+        let worker = try Worker(python: root.appending(path: "venv-piper/bin/python"),
+                                script: root.appending(path: "piper/synthesize.py"),
+                                environment: environment, arguments: ["--worker"])
+        conversation = worker
+        return worker
+    }
+
+    private func piperVoice(_ language: SpeechLanguage) -> String {
+        language == .spanish ? "es_AR-daniela" : "en_US-amy"
+    }
+
+    func synthesize(_ text: String, style: VoiceStyle, language: SpeechLanguage = .spanish) throws -> Data {
         try Task.checkCancellation()
         var environment = ProcessInfo.processInfo.environment
         environment["HF_HUB_OFFLINE"] = "1"
         environment["TRANSFORMERS_OFFLINE"] = "1"
         switch style {
         case .conversation:
-            let worker = try Worker(python: root.appending(path: "venv-piper/bin/python"),
-                                    script: root.appending(path: "piper/synthesize.py"), environment: environment)
-            return try worker.synthesize(text: text, voice: "es_AR-daniela", timeout: 12, closeInput: true)
+            do {
+                let worker = try conversationWorker()
+                let audio = try worker.synthesize(text: text, voice: piperVoice(language), language: language, timeout: 12)
+                warmedVoice = language
+                return audio
+            } catch {
+                conversation?.stop()
+                conversation = nil
+                warmedVoice = nil
+                throw error
+            }
         case .studio:
             do {
                 if studio?.process.isRunning != true {
@@ -98,7 +149,7 @@ actor NeuralVoice {
                                         script: root.appending(path: "qwen3-tts/synthesize.py"), environment: environment)
                 }
                 guard let studio else { throw VoiceError.unavailable }
-                return try studio.synthesize(text: text, voice: "Serena", timeout: 65)
+                return try studio.synthesize(text: text, voice: "Serena", language: language, timeout: 65)
             } catch {
                 studio?.stop()
                 studio = nil

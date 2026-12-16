@@ -36,3 +36,10 @@ test("la config no tiene rutas fijas de una sola Mac", () => {
 test("la terminal del agente trabaja en la carpeta del proyecto que diga el backend", () => {
   assert.match(configSinComentarios(), /terminal:\s*\n\s+cwd:\s*\$\{NIKI_PROJECT_DIR\}/);
 });
+
+test("Hermes puede buscar en internet con DDGS para las consultas públicas de Hestia", () => {
+  const config = configSinComentarios();
+  const apiServer = config.match(/api_server:\s*\n((?:[ \t]*-.*\n)+)/)?.[1] ?? "";
+  assert.match(apiServer, /-\s*web/);
+  assert.match(config, /^web:\n  search_backend: ddgs$/m);
+});

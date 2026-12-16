@@ -1,7 +1,7 @@
 import Foundation
 
 struct VoiceEndpoint {
-    private var lastSpeech = ContinuousClock.now
+    private(set) var lastSpeech = ContinuousClock.now
     private var lastTranscriptChange = ContinuousClock.now
     private var ambientSamples: [Double] = []
     private var recentLevels: [Double] = []
@@ -19,7 +19,7 @@ struct VoiceEndpoint {
         lastTranscriptChange = now
     }
 
-    mutating func shouldSend(level: Double, hasText: Bool, at now: ContinuousClock.Instant = .now) -> Bool {
+    mutating func shouldSend(level: Double, hasText: Bool, clearBoundary: Bool = false, hypothesis: String? = nil, at now: ContinuousClock.Instant = .now) -> Bool {
         let sample = level.isFinite ? min(max(level, 0), 1) : 0
         recentLevels.append(sample)
         if recentLevels.count > 14 { recentLevels.removeFirst() }
@@ -33,12 +33,24 @@ struct VoiceEndpoint {
         let sortedAmbient = ambientSamples.sorted()
         let noiseFloor = sortedAmbient.isEmpty ? 0.002 : sortedAmbient[sortedAmbient.count / 4]
         if sample > max(0.003, noiseFloor * 1.8) { lastSpeech = now }
-        if lastSpeech.duration(to: now) >= .milliseconds(1250) { return true }
+        let pause = hypothesis.map(Self.adaptivePause) ?? .milliseconds(clearBoundary ? 650 : 1250)
+        if lastSpeech.duration(to: now) >= pause { return true }
 
         // A steady fan can keep RMS above the initial noise floor after the words stop.
         guard lastTranscriptChange.duration(to: now) >= .seconds(3),
               recentLevels.count == 14,
               let low = recentLevels.min(), let high = recentLevels.max() else { return false }
         return high - low <= max(0.001, low * 0.15)
+    }
+
+    private static func adaptivePause(for text: String) -> Duration {
+        guard let last = text.last else { return .milliseconds(1250) }
+        if last == "?" || last == "!" { return .milliseconds(450) }
+        if last == "." && !text.hasSuffix("...") { return .milliseconds(800) }
+        let connector = text.lowercased().split(whereSeparator: { !$0.isLetter }).last
+        let holdWords: Set<Substring> = ["y", "o", "pero", "porque", "que", "entonces", "eh", "and", "or", "but", "because", "uh", "um"]
+        if last == "," || last == ":" || last == "…" || text.hasSuffix("...") ||
+            connector.map(holdWords.contains) == true { return .milliseconds(1700) }
+        return .milliseconds(1250)
     }
 }

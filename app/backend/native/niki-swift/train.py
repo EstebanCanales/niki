@@ -127,7 +127,6 @@ def main() -> None:
                    "--data", str(snapshot), "--batch-size", "1", "--mask-prompt"]
         adapted = command + ["--adapter-path", str(args.output / "adapter")]
         jobs = {
-            "baseline": command + ["--test"],
             "train": adapted + ["--train", "--iters", str(args.iters), "--grad-checkpoint"],
             "candidate": adapted + ["--test"],
         }

@@ -7,6 +7,7 @@ export type ChatRequestDto = {
   input?: string;
   sessionId?: string;
   channel?: string;
+  webSearch?: boolean;
   messages?: Array<{ role?: string; content?: string }>;
   agentPreferences?: AgentPreferencesDto;
   /**

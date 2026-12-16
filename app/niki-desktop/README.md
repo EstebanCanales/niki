@@ -13,10 +13,20 @@ Lo que hace hoy:
   con una notificación.
 - Voz opcional (botón del parlante): cada frase se sintetiza apenas se cierra y suena
   mientras llega el resto, en vez de esperar la respuesta entera.
+- Hablarle: mantené presionado el micrófono, o ⌥ Espacio, y soltá para mandar. El audio
+  va al backend local (`/voice/transcribe`), que lo transcribe; la ventana no lo guarda.
+  En Ajustes podés elegir que el texto quede en la caja en vez de mandarse solo.
+- Historial (⌘K): las conversaciones quedan guardadas en la ventana, con buscador. Al
+  retomar una, Niki recibe la misma sesión y los mismos mensajes.
+- Ajustes (⌘,): modelo principal y proveedor, modo de control de la Mac (preguntar antes
+  de lo delicado o solo mirar; queda guardado aunque reinicies), voz, clave local y
+  borrar el historial.
 - Estado del backend y del modelo arriba; si falta la clave, la pide.
-- Atajos: Enter envía, Shift+Enter salto de línea, Esc detiene, Cmd+N conversación nueva.
+- Atajos: Enter envía, Shift+Enter salto de línea, Esc detiene o cancela, ⌘N conversación
+  nueva, ⌘K historial, ⌘, ajustes, ⌥ Espacio (mantener) para hablar.
 
-Todavía no: la captura de micrófono y Whisper local siguen en `../niki-rust`.
+La primera vez que hables, macOS pide permiso para el micrófono. Si lo negaste, se vuelve
+a dar en Ajustes del Sistema > Privacidad y seguridad > Micrófono.
 
 ## Correrla
 
@@ -35,6 +45,6 @@ Variables opcionales: `NIKI_BACKEND_URL` (solo se aceptan direcciones locales),
 ## Pruebas
 
 ```sh
-node --test ui/speech.test.mjs
+node --test ui/*.test.mjs
 cd src-tauri && cargo test
 ```

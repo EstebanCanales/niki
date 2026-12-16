@@ -1,6 +1,8 @@
 // Ventana de Niki. Habla solo con el backend local (http://127.0.0.1:8000) y siempre
 // con la clave local en `x-niki-api-key`; nunca llama a un proveedor de modelos.
 import { SpeechChunker, speakable } from "./speech.js";
+import { ConversationStore, relativeTime } from "./conversations.js";
+import { VoiceRecorder, micErrorMessage } from "./recorder.js";
 
 const $ = (id) => document.getElementById(id);
 const app = document.querySelector(".app");
@@ -20,6 +22,24 @@ const ui = {
   suggestions: $("suggestions"),
   keyDialog: $("key-dialog"),
   keyInput: $("key-input"),
+  mic: $("mic"),
+  micLevel: document.querySelector(".mic-level"),
+  historyToggle: $("history-toggle"),
+  history: $("history"),
+  historyList: $("history-list"),
+  historyEmpty: $("history-empty"),
+  historySearch: $("history-search"),
+  settingsOpen: $("settings-open"),
+  settings: $("settings"),
+  setProvider: $("set-provider"),
+  setModel: $("set-model"),
+  setModelSave: $("set-model-save"),
+  setModelNote: $("set-model-note"),
+  setModeNote: $("set-mode-note"),
+  setVoice: $("set-voice"),
+  setAutosend: $("set-autosend"),
+  setKey: $("set-key"),
+  setClearHistory: $("set-clear-history"),
 };
 
 const state = {
@@ -33,7 +53,11 @@ const state = {
   model: "",
   events: null,
   approvals: new Map(),
+  autosend: localStorage.getItem("niki.autosend") !== "0",
+  listening: false,
 };
+
+const conversations = new ConversationStore(localStorage);
 
 // ---------------------------------------------------------------------------
 // Conexión
@@ -340,11 +364,13 @@ async function send(text) {
     if (!visible) throw new Error("Niki no recibió texto de respuesta.");
     state.history.push({ role: "assistant", content: visible });
     finishMessage(li, visible, raw, started, firstToken);
+    saveConversation();
   } catch (error) {
     if (error.name === "AbortError") {
       const visible = raw.replace(STATUS_RE, "").trim();
       if (visible) state.history.push({ role: "assistant", content: visible });
       bubble.innerHTML = renderMarkdown(visible || "_Detenido._");
+      saveConversation();
     } else {
       if (error instanceof KeyError) askForKey();
       bubble.innerHTML = renderMarkdown(`**No pude responder.** ${error.message}`);
@@ -552,32 +578,369 @@ ui.stop.addEventListener("click", () => state.abort?.abort());
 ui.suggestions.addEventListener("click", (e) => {
   if (e.target instanceof HTMLButtonElement) send(e.target.textContent);
 });
-ui.newChat.addEventListener("click", () => {
+ui.newChat.addEventListener("click", () => startConversation(newSessionId(), []));
+
+function startConversation(sessionId, history) {
   if (state.busy) state.abort?.abort();
-  state.sessionId = newSessionId();
-  state.history = [];
+  cancelListening();
+  state.sessionId = sessionId;
+  state.history = history.map((m) => ({ ...m }));
   ui.messages.replaceChildren();
-  app.classList.remove("has-messages");
+  app.classList.toggle("has-messages", history.length > 0);
+  for (const m of history) {
+    const { bubble } = addMessage(m.role === "user" ? "user" : "niki", m.content);
+    if (m.role !== "user") bubble.innerHTML = renderMarkdown(m.content);
+  }
+  ui.stage.scrollTop = ui.stage.scrollHeight;
   setOrb("idle");
+  renderHistory();
   ui.input.focus();
-});
+}
 
 function renderVoiceToggle() {
   ui.voice.setAttribute("aria-pressed", String(state.voice));
   ui.voice.title = state.voice ? "Voz activada: leo las respuestas en voz alta" : "Leer las respuestas en voz alta";
 }
-ui.voice.addEventListener("click", () => {
-  state.voice = !state.voice;
-  localStorage.setItem("niki.voice", state.voice ? "1" : "0");
+ui.voice.addEventListener("click", () => setVoice(!state.voice));
+
+function setVoice(on) {
+  state.voice = on;
+  localStorage.setItem("niki.voice", on ? "1" : "0");
   renderVoiceToggle();
-});
+  ui.setVoice.checked = on;
+}
 
 window.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === "n") {
     e.preventDefault();
     ui.newChat.click();
   }
-  if (e.key === "Escape" && state.busy) state.abort?.abort();
+  if (mod && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    toggleHistory();
+  }
+  if (mod && e.key === ",") {
+    e.preventDefault();
+    openSettings();
+  }
+  // Mantener ⌥ Espacio graba; soltar manda. e.code no cambia con la distribución del teclado.
+  if (e.altKey && e.code === "Space" && !mod) {
+    e.preventDefault();
+    if (!e.repeat) startListening();
+  }
+  if (e.key === "Escape") {
+    if (state.listening) cancelListening();
+    else if (state.busy) state.abort?.abort();
+    else if (!ui.history.hidden) toggleHistory(false);
+  }
+});
+window.addEventListener("keyup", (e) => {
+  if (state.listening && (e.code === "Space" || e.key === "Alt")) {
+    e.preventDefault();
+    stopListening();
+  }
+});
+window.addEventListener("blur", () => state.listening && stopListening());
+
+// ---------------------------------------------------------------------------
+// Historial
+// ---------------------------------------------------------------------------
+
+function saveConversation() {
+  conversations.save(state.sessionId, state.history);
+  if (!ui.history.hidden) renderHistory();
+}
+
+function toggleHistory(force) {
+  const open = force ?? ui.history.hidden;
+  ui.history.hidden = !open;
+  app.classList.toggle("history-open", open);
+  ui.historyToggle.setAttribute("aria-expanded", String(open));
+  if (open) {
+    renderHistory();
+    ui.historySearch.focus();
+  }
+}
+
+function renderHistory() {
+  const query = ui.historySearch.value.trim().toLowerCase();
+  const items = conversations.list().filter((c) => !query || c.title.toLowerCase().includes(query));
+  ui.historyEmpty.hidden = items.length > 0;
+  ui.historyEmpty.textContent = query ? "Nada coincide con esa búsqueda." : "Todavía no hay conversaciones guardadas.";
+  ui.historyList.replaceChildren(
+    ...items.map((c) => {
+      const li = document.createElement("li");
+      li.className = "history-item";
+      if (c.id === state.sessionId) li.classList.add("current");
+      const open = document.createElement("button");
+      open.className = "history-pick";
+      open.dataset.id = c.id;
+      const title = document.createElement("span");
+      title.className = "history-title";
+      title.textContent = c.title;
+      const meta = document.createElement("span");
+      meta.className = "history-meta";
+      meta.textContent = `${relativeTime(c.updatedAt)} · ${c.count} mensajes`;
+      open.append(title, meta);
+      const del = document.createElement("button");
+      del.className = "history-delete";
+      del.dataset.delete = c.id;
+      del.title = "Borrar esta conversación";
+      del.setAttribute("aria-label", `Borrar ${c.title}`);
+      del.textContent = "×";
+      li.append(open, del);
+      return li;
+    }),
+  );
+}
+
+ui.historyToggle.addEventListener("click", () => toggleHistory());
+ui.historySearch.addEventListener("input", renderHistory);
+ui.historyList.addEventListener("click", (e) => {
+  const target = e.target instanceof Element ? e.target.closest("button") : null;
+  if (!target) return;
+  if (target.dataset.delete) {
+    conversations.remove(target.dataset.delete);
+    if (target.dataset.delete === state.sessionId) startConversation(newSessionId(), []);
+    renderHistory();
+    return;
+  }
+  const convo = conversations.get(target.dataset.id);
+  if (convo) {
+    toggleHistory(false);
+    startConversation(convo.id, convo.history);
+  }
+});
+// Un clic fuera del panel lo cierra, como cualquier menú.
+document.addEventListener("pointerdown", (e) => {
+  if (ui.history.hidden || !(e.target instanceof Node)) return;
+  if (!ui.history.contains(e.target) && !ui.historyToggle.contains(e.target)) toggleHistory(false);
+});
+
+// ---------------------------------------------------------------------------
+// Voz: mantener presionado para hablar
+// ---------------------------------------------------------------------------
+
+const recorder = new VoiceRecorder({
+  onLevel: (level) => ui.micLevel.style.setProperty("--level", level.toFixed(3)),
+  onLimit: () => stopListening(),
+});
+let pendingStart = null;
+
+async function startListening() {
+  if (state.listening || state.busy) return;
+  state.listening = true;
+  ui.mic.setAttribute("aria-pressed", "true");
+  setOrb("listening");
+  ui.footnote.textContent = "Escuchando… soltá para mandar, Esc para cancelar.";
+  pendingStart = recorder.start().catch((error) => {
+    state.listening = false;
+    ui.mic.setAttribute("aria-pressed", "false");
+    setOrb("idle");
+    ui.footnote.textContent = micErrorMessage(error);
+    throw error;
+  });
+  try {
+    await pendingStart;
+  } catch {
+    /* ya avisado */
+  }
+}
+
+async function stopListening() {
+  if (!state.listening) return;
+  state.listening = false;
+  ui.mic.setAttribute("aria-pressed", "false");
+  try {
+    // Si soltó antes de que el micrófono arrancara (por ejemplo, con el aviso de permiso
+    // abierto), se espera a que arranque para cortarlo y no dejarlo grabando solo.
+    await pendingStart;
+  } catch {
+    return;
+  }
+  const audio = await recorder.stop();
+  if (!audio) {
+    setOrb("idle");
+    ui.footnote.textContent = "Muy corto: mantené presionado mientras hablás.";
+    return;
+  }
+  setOrb("thinking");
+  ui.footnote.textContent = "Transcribiendo…";
+  try {
+    const text = await transcribe(audio);
+    ui.footnote.textContent = "";
+    if (state.autosend) {
+      send(text);
+    } else {
+      ui.input.value = ui.input.value ? `${ui.input.value.trimEnd()} ${text}` : text;
+      autosize();
+      ui.input.focus();
+      setOrb("idle");
+    }
+  } catch (error) {
+    if (error instanceof KeyError) askForKey();
+    ui.footnote.textContent = error.message;
+    setOrb("idle");
+  }
+}
+
+function cancelListening() {
+  if (!state.listening) return;
+  state.listening = false;
+  ui.mic.setAttribute("aria-pressed", "false");
+  Promise.resolve(pendingStart)
+    .catch(() => {})
+    .then(() => recorder.cancel());
+  ui.footnote.textContent = "";
+  setOrb("idle");
+}
+
+async function transcribe(audio) {
+  const form = new FormData();
+  const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+  form.append("audio", audio, `voz.${ext}`);
+  form.append("language", "es");
+  const res = await fetch(`${state.baseUrl}/voice/transcribe`, {
+    method: "POST",
+    headers: headers(),
+    body: form,
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (res.status === 401) throw new KeyError();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) throw new Error(data.error || `No pude transcribir (HTTP ${res.status}).`);
+  const text = String(data.text ?? "").trim();
+  if (!text) throw new Error("No escuché palabras claras. Probá de nuevo más cerca del micrófono.");
+  return text;
+}
+
+ui.mic.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  ui.mic.setPointerCapture(e.pointerId);
+  startListening();
+});
+ui.mic.addEventListener("pointerup", () => stopListening());
+ui.mic.addEventListener("pointercancel", () => cancelListening());
+ui.mic.addEventListener("keydown", (e) => {
+  if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+    e.preventDefault();
+    startListening();
+  }
+});
+ui.mic.addEventListener("keyup", (e) => {
+  if (e.key === " " || e.key === "Enter") stopListening();
+});
+
+// ---------------------------------------------------------------------------
+// Ajustes
+// ---------------------------------------------------------------------------
+
+let providers = [];
+
+async function openSettings() {
+  ui.setVoice.checked = state.voice;
+  ui.setAutosend.checked = state.autosend;
+  ui.setModelNote.textContent = "Cargando…";
+  ui.setModeNote.textContent = "";
+  if (!ui.settings.open) ui.settings.showModal();
+  const [prov, comp] = await Promise.allSettled([api("/agent/providers"), api("/computer/config")]);
+
+  if (prov.status === "fulfilled") {
+    providers = prov.value.providers || [];
+    const current = prov.value.current || {};
+    ui.setProvider.replaceChildren(
+      ...providers.map((p) => {
+        const o = document.createElement("option");
+        o.value = p.id;
+        o.textContent = p.credentialReady ? p.name : `${p.name} (sin sesión)`;
+        return o;
+      }),
+    );
+    ui.setProvider.value = current.provider || "";
+    ui.setModel.value = current.model || "";
+    ui.setModelNote.textContent = current.model ? `Ahora: ${current.model}` : "";
+  } else {
+    ui.setModelNote.textContent = prov.reason?.message || "No pude leer los proveedores.";
+  }
+
+  if (comp.status === "fulfilled") {
+    const mode = comp.value?.config?.mode;
+    for (const r of ui.settings.querySelectorAll('input[name="set-mode"]')) r.checked = r.value === mode;
+    ui.setModeNote.textContent =
+      mode === "open"
+        ? "Ahora está en modo abierto (sin preguntar), definido en .env. Elegí una opción para cambiarlo."
+        : "";
+  } else {
+    ui.setModeNote.textContent = comp.reason?.message || "No pude leer el modo de control.";
+  }
+}
+
+ui.settingsOpen.addEventListener("click", openSettings);
+
+ui.setModelSave.addEventListener("click", async () => {
+  const provider = ui.setProvider.value;
+  const model = ui.setModel.value.trim();
+  if (!provider || !model) {
+    ui.setModelNote.textContent = "Elegí un proveedor y escribí el modelo.";
+    return;
+  }
+  ui.setModelSave.disabled = true;
+  ui.setModelNote.textContent = "Guardando…";
+  try {
+    const res = await api("/agent/model", { method: "PUT", body: { provider, model } });
+    ui.setModelNote.textContent = `Listo: ${res.model}. El agente se reinicia con el nuevo modelo.`;
+    checkHealth();
+  } catch (error) {
+    ui.setModelNote.textContent = error.message;
+  } finally {
+    ui.setModelSave.disabled = false;
+  }
+});
+
+ui.setProvider.addEventListener("change", () => {
+  const p = providers.find((x) => x.id === ui.setProvider.value);
+  ui.setModelNote.textContent = p && !p.credentialReady ? `${p.name} todavía no tiene sesión ni clave.` : "";
+});
+
+ui.settings.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLInputElement)) return;
+  if (t.name === "set-mode") {
+    ui.setModeNote.textContent = "Guardando…";
+    try {
+      const res = await api("/computer/config", { method: "POST", body: { mode: t.value } });
+      ui.setModeNote.textContent = res?.config?.mode === t.value ? "Guardado." : "El backend no aceptó el cambio.";
+    } catch (error) {
+      ui.setModeNote.textContent = error.message;
+    }
+  } else if (t.id === "set-voice") {
+    setVoice(t.checked);
+  } else if (t.id === "set-autosend") {
+    state.autosend = t.checked;
+    localStorage.setItem("niki.autosend", t.checked ? "1" : "0");
+  }
+});
+
+ui.setKey.addEventListener("click", () => {
+  ui.settings.close();
+  askForKey();
+});
+
+ui.setClearHistory.addEventListener("click", () => {
+  if (!ui.setClearHistory.dataset.confirm) {
+    ui.setClearHistory.dataset.confirm = "1";
+    ui.setClearHistory.textContent = "Tocá otra vez para borrar todo";
+    setTimeout(() => {
+      delete ui.setClearHistory.dataset.confirm;
+      ui.setClearHistory.textContent = "Borrar el historial";
+    }, 4000);
+    return;
+  }
+  delete ui.setClearHistory.dataset.confirm;
+  ui.setClearHistory.textContent = "Historial borrado";
+  conversations.clear();
+  renderHistory();
 });
 
 // ---------------------------------------------------------------------------

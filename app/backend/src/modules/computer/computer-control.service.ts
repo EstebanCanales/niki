@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { RuntimeStateService } from "../common/runtime-state.service";
+import { controlModeFile, readStoredControlMode, writeStoredControlMode } from "./control-mode-store";
 import {
   HumanApprovalBroker,
   type HumanApprovalListeners,
@@ -173,6 +174,9 @@ export class ComputerControlService {
     if (envMode === "open" || envMode === "guarded" || envMode === "locked") {
       this.mode = envMode;
     }
+    // Lo elegido en la ventana pesa más que el valor por defecto de .env.
+    const stored = readStoredControlMode(controlModeFile(this.backendRoot));
+    if (stored) this.mode = stored;
     this.allowedRoots = [os.homedir(), os.tmpdir(), this.backendRoot].map((p) =>
       path.resolve(p),
     );
@@ -196,7 +200,10 @@ export class ComputerControlService {
   setConfig(input: { mode?: string; allowedRoots?: string[] }) {
     if (input.mode) {
       const m = input.mode.trim().toLowerCase();
-      if (m === "open" || m === "guarded" || m === "locked") this.mode = m;
+      if (m === "open" || m === "guarded" || m === "locked") {
+        this.mode = m;
+        writeStoredControlMode(controlModeFile(this.backendRoot), m);
+      }
     }
     if (Array.isArray(input.allowedRoots) && input.allowedRoots.length > 0) {
       this.allowedRoots = input.allowedRoots

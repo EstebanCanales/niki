@@ -64,3 +64,69 @@ pub fn voice_lab_hint(state: CompanionState) -> &'static str {
         CompanionState::NeedsAttention => "Necesito tu atención para continuar.",
     }
 }
+
+/// Corta una respuesta en trozos para decirla frase por frase.
+///
+/// Sintetizar la respuesta entera antes de hablar hace esperar a la persona lo que tarda
+/// todo el audio; por frases, la primera suena apenas está lista y las demás se preparan
+/// mientras tanto. Un punto solo corta si lo sigue un espacio o el final, para no partir
+/// "3.5" ni "app.rs". Las frases muy cortas se juntan con la siguiente, porque cada pedido
+/// de voz tiene un costo fijo y "Sí." solo suena entrecortado.
+pub fn speech_chunks(text: &str) -> Vec<String> {
+    const MIN_CHARS: usize = 24;
+    let mut sentences = Vec::new();
+    let mut current = String::new();
+    let mut chars = text.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if ch == '\n' {
+            push_sentence(&mut sentences, &mut current);
+            continue;
+        }
+        current.push(ch);
+        if matches!(ch, '.' | '!' | '?' | '…' | ';') {
+            while let Some(&next) = chars.peek() {
+                if matches!(next, '.' | '!' | '?' | '…' | '"' | '»' | ')') {
+                    current.push(next);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            if chars.peek().is_none_or(|next| next.is_whitespace()) {
+                push_sentence(&mut sentences, &mut current);
+            }
+        }
+    }
+    push_sentence(&mut sentences, &mut current);
+
+    let mut chunks: Vec<String> = Vec::new();
+    let mut pending = String::new();
+    for sentence in sentences {
+        if !pending.is_empty() {
+            pending.push(' ');
+        }
+        pending.push_str(&sentence);
+        if pending.chars().count() >= MIN_CHARS {
+            chunks.push(std::mem::take(&mut pending));
+        }
+    }
+    if !pending.is_empty() {
+        match chunks.last_mut() {
+            Some(last) if pending.chars().count() < MIN_CHARS / 2 => {
+                last.push(' ');
+                last.push_str(&pending);
+            }
+            _ => chunks.push(pending),
+        }
+    }
+    chunks
+}
+
+fn push_sentence(sentences: &mut Vec<String>, current: &mut String) {
+    let sentence = current.trim();
+    if !sentence.is_empty() {
+        sentences.push(sentence.to_owned());
+    }
+    current.clear();
+}

@@ -541,9 +541,26 @@ async fn transcribe_locally(audio: niki_companion::audio::CapturedAudio) -> Resu
         .map_err(|error| format!("Niki no pudo iniciar Whisper local: {error}"))?
 }
 
+/// Habla frase por frase: mientras suena una, la siguiente ya se está sintetizando.
 async fn synthesize_and_play(backend: String, text: String) -> Result<(), String> {
-    let audio = test_tts_for_text(backend, text).await?;
-    play_validated_audio(audio).await
+    let chunks = niki_companion::voice::speech_chunks(&text);
+    let Some(first) = chunks.first() else {
+        return Ok(());
+    };
+    let mut next = Some(tokio::spawn(test_tts_for_text(backend.clone(), first.clone())));
+    for index in 0..chunks.len() {
+        let audio = match next.take() {
+            Some(task) => task
+                .await
+                .map_err(|error| format!("Niki no pudo preparar la voz: {error}"))??,
+            None => break,
+        };
+        next = chunks
+            .get(index + 1)
+            .map(|chunk| tokio::spawn(test_tts_for_text(backend.clone(), chunk.clone())));
+        play_validated_audio(audio).await?;
+    }
+    Ok(())
 }
 
 async fn play_validated_audio(audio: VoiceAudio) -> Result<(), String> {

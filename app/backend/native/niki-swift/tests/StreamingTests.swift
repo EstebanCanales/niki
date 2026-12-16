@@ -4,6 +4,11 @@ import Foundation
 @main
 struct StreamingTests {
     static func main() throws {
+        let start = ContinuousClock.now
+        var paint = StreamPaint()
+        precondition(paint.shouldPaint(at: start), "The first token must render immediately")
+        precondition(!paint.shouldPaint(at: start + .milliseconds(5)))
+        precondition(paint.shouldPaint(at: start + .milliseconds(16)))
         let fragment = try ChatStream.decode(#"data: {"choices":[{"delta":{"content":"¡Hola "}}]}"#)
         precondition(fragment == .text("¡Hola "))
         let metadata = try ChatStream.decode(#"data: {"choices":[{"delta":{"role":"assistant"}}]}"#)

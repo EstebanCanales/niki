@@ -7,6 +7,7 @@ import json
 import os
 import struct
 import sys
+from functools import lru_cache
 
 # Path to piper virtual env and models
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -88,8 +89,13 @@ def write_wav_header(f, num_channels, sample_rate, bits_per_sample, data_size):
     f.write(struct.pack("<I", data_size))
 
 
+@lru_cache(maxsize=1)
+def load_voice(model_path: str, config_path: str):
+    return PiperVoice.load(model_path, config_path)
+
+
 def synthesize(text: str, model_path: str, config_path: str):
-    voice = PiperVoice.load(model_path, config_path)
+    voice = load_voice(model_path, config_path)
     chunks = list(voice.synthesize(text))
 
     if not chunks:
@@ -106,38 +112,38 @@ def synthesize(text: str, model_path: str, config_path: str):
     return buf.getvalue()
 
 
-def main():
-    raw = sys.stdin.read()
-    if not raw:
-        print(json.dumps({"ok": False, "error": "No input"}))
-        sys.exit(1)
-
-    try:
-        req = json.loads(raw)
-    except json.JSONDecodeError as e:
-        print(json.dumps({"ok": False, "error": f"Invalid JSON: {e}"}))
-        sys.exit(1)
+def handle(raw):
+    req = json.loads(raw)
+    voice_id = req.get("voice", DEFAULT_VOICE)
+    model_path, config_path = VOICE_REGISTRY.get(voice_id, VOICE_REGISTRY[DEFAULT_VOICE])
+    if not os.path.isfile(model_path):
+        raise ValueError("Voice model is not installed")
+    if req.get("warm") is True:
+        load_voice(model_path, config_path)
+        return {"ok": True}
 
     text = req.get("text", "").strip()
     if not text:
-        print(json.dumps({"ok": False, "error": "No text provided"}))
-        sys.exit(1)
+        raise ValueError("No text provided")
+    wav_bytes = synthesize(text, model_path, config_path)
+    if not wav_bytes:
+        raise ValueError("No audio synthesized")
+    b64 = base64.b64encode(wav_bytes).decode("ascii")
+    return {"ok": True, "audio": b64, "format": "wav", "mime": "audio/wav", "voice": voice_id}
 
-    voice_id = req.get("voice", DEFAULT_VOICE)
-    model_path, config_path = VOICE_REGISTRY.get(voice_id, VOICE_REGISTRY[DEFAULT_VOICE])
 
-    if not os.path.isfile(model_path):
-        print(json.dumps({"ok": False, "error": f"Model not found: {model_path}"}))
-        sys.exit(1)
-
-    try:
-        wav_bytes = synthesize(text, model_path, config_path)
-        b64 = base64.b64encode(wav_bytes).decode("ascii")
-        print(json.dumps({"ok": True, "audio": b64, "format": "wav", "mime": "audio/wav", "voice": voice_id}))
-    except Exception as e:
-        print(json.dumps({"ok": False, "error": str(e)}))
-        sys.exit(1)
+def main():
+    worker = "--worker" in sys.argv[1:]
+    inputs = sys.stdin if worker else [sys.stdin.read()]
+    for raw in inputs:
+        try:
+            print(json.dumps(handle(raw)), flush=True)
+        except Exception as error:
+            print(json.dumps({"ok": False, "error": str(error)}), flush=True)
+            if not worker:
+                return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

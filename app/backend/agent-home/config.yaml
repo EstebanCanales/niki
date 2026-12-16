@@ -20,11 +20,14 @@ toolsets:
 - file
 - code_execution
 
-# Perfil mínimo para pruebas con Llama 3.2 3B. Ollama lo cargó con 4K efectivos;
-# las herramientas completas por sí solas exceden ese presupuesto. Al volver a un
-# modelo grande, restaurar aquí los toolsets del agente.
+# La conversación rápida va directo al modelo local. El API server dedicado
+# conserva un conjunto pequeño para las consultas que requieren internet.
 platform_toolsets:
-  api_server: []
+  api_server:
+  - web
+
+web:
+  search_backend: ddgs
 
 # Dónde trabaja el agente. Sin esto la herramienta terminal arranca en el home del
 # usuario y "leé package.json" contesta que no existe — parada fuera del proyecto.

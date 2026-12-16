@@ -10,5 +10,6 @@ test("Hermes usa Llama 3.2 local y liviano para pruebas", () => {
   assert.match(config, /provider:\s*custom/);
   assert.match(config, /base_url:\s*http:\/\/127\.0\.0\.1:11434\/v1/);
   assert.match(config, /context_length:\s*131072/);
-  assert.match(config, /api_server:\s*\[\]/);
+  assert.match(config, /^platform_toolsets:\n  api_server:\n  - web\n(?:\n|$)/m);
+  assert.match(config, /^web:\n  search_backend: ddgs$/m);
 });

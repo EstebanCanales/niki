@@ -1,7 +1,7 @@
 import Foundation
 
 enum WhisperDraft {
-    static func transcribe(_ samples: [Float], sampleRate: Double, model: URL) throws -> String {
+    static func transcribe(_ samples: [Float], sampleRate: Double, model: URL, language: SpeechLanguage = .spanish) throws -> String {
         guard sampleRate > 0, samples.count > 1 else { return "" }
         let env = ProcessInfo.processInfo.environment
         let executable = env["NIKI_WHISPER_CLI"] ?? "/opt/homebrew/bin/whisper-cli"
@@ -20,7 +20,7 @@ enum WhisperDraft {
 
         let command = Process()
         command.executableURL = URL(fileURLWithPath: executable)
-        command.arguments = ["-ng", "-m", model.path, "-f", wav.path, "-l", "es", "-nt", "-np", "-otxt", "-of", output.path]
+        command.arguments = ["-ng", "-m", model.path, "-f", wav.path, "-l", language.rawValue, "-nt", "-np", "-otxt", "-of", output.path]
         command.standardOutput = FileHandle.nullDevice
         command.standardError = FileHandle.nullDevice
         try command.run()

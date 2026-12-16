@@ -13,12 +13,13 @@ final class LiveSpeech {
     private var synthesisFinished = false
     private var playbackCompleted: (() -> Void)?
     private(set) var isSpeaking = false
-    private let recognizers = ["es-MX", "es-ES"].compactMap {
-        SFSpeechRecognizer(locale: Locale(identifier: $0))
-    }
     private var task: SFSpeechRecognitionTask?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var tapped = false
+    private var captureSignal: DispatchSourceUserDataAdd?
+    private var captureInbox: CaptureFrameInbox?
+    var inputDrops: Int { captureInbox?.droppedBlocks ?? 0 }
+    var queuedOutputBuffers: Int { pendingBuffers }
     private var generation = 0
     private var samples: [Float] = []
     private var appleRevision = 0
@@ -47,12 +48,16 @@ final class LiveSpeech {
     }
 
     func start(
+        language: SpeechLanguage,
         onLevel: @escaping @MainActor (Double) -> Void,
         onText: @escaping @MainActor (String, Bool) -> Void,
         onError: @escaping @MainActor (String) -> Void,
         tryVoiceProcessing: Bool = true
     ) throws {
         stopListening()
+        let recognizers = language.locales.lazy.compactMap {
+            SFSpeechRecognizer(locale: Locale(identifier: $0))
+        }
         let recognizer = SFSpeechRecognizer.authorizationStatus() == .authorized
             ? recognizers.first(where: { $0.isAvailable && $0.supportsOnDeviceRecognition })
             : nil
@@ -79,23 +84,33 @@ final class LiveSpeech {
                 throw CaptureError.noInput
             }
 
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            let rate = format.sampleRate
+            let inbox = CaptureFrameInbox(maxFrames: max(4096, Int(rate * 0.15)))
+            let signal = DispatchSource.makeUserDataAddSource(queue: .main)
+            signal.setEventHandler { [weak self] in
+                guard let self, self.generation == generation else { return }
+                for _ in 0..<16 {
+                    guard self.generation == generation, let frame = inbox.pop() else { break }
+                    onLevel(frame.level)
+                    self.bufferForWhisper(frame.samples, language: language, level: frame.level,
+                                          rate: rate, generation: generation, onText: onText, onError: onError)
+                }
+            }
+            captureInbox = inbox
+            captureSignal = signal
+            signal.resume()
+
+            input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(rate * 0.02), format: format) { buffer, _ in
                 request?.append(buffer)
-                guard buffer.frameLength > 0, let samples = buffer.floatChannelData?[0] else { return }
+                let frames = Int(buffer.frameLength)
+                guard frames > 0, let samples = buffer.floatChannelData?[0] else { return }
                 var power = 0.0
-                for index in 0..<Int(buffer.frameLength) {
+                for index in 0..<frames {
                     let sample = Double(samples[index])
                     power += sample * sample
                 }
-                let rms = sqrt(power / Double(buffer.frameLength))
-                let frames = Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)))
-                let sampleRate = format.sampleRate
-                Task { @MainActor [weak self] in
-                    guard let self, self.generation == generation else { return }
-                    onLevel(rms)
-                    self.bufferForWhisper(frames, level: rms, rate: sampleRate, generation: generation,
-                                          onText: onText, onError: onError)
-                }
+                let rms = sqrt(power / Double(frames))
+                if inbox.push(samples, count: frames, level: rms) { signal.add(data: 1) }
             }
             tapped = true
             if !engine.isRunning {
@@ -107,7 +122,7 @@ final class LiveSpeech {
             if tryVoiceProcessing {
                 engine = AVAudioEngine()
                 player = AVAudioPlayerNode()
-                try start(onLevel: onLevel, onText: onText, onError: onError, tryVoiceProcessing: false)
+                try start(language: language, onLevel: onLevel, onText: onText, onError: onError, tryVoiceProcessing: false)
                 return
             }
             throw error
@@ -134,7 +149,7 @@ final class LiveSpeech {
     }
 
     private func bufferForWhisper(
-        _ buffer: [Float], level: Double, rate: Double, generation: Int,
+        _ buffer: [Float], language: SpeechLanguage, level: Double, rate: Double, generation: Int,
         onText: @escaping @MainActor (String, Bool) -> Void,
         onError: @escaping @MainActor (String) -> Void
     ) {
@@ -155,7 +170,7 @@ final class LiveSpeech {
         samplesAtLastDecode = 0
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try WhisperDraft.transcribe(snapshot, sampleRate: rate, model: model) }
+                Result { try WhisperDraft.transcribe(snapshot, sampleRate: rate, model: model, language: language) }
             }.value
             whisperRunning = false
             guard self.generation == generation, self.appleRevision == revision, !appleHasText else { return }
@@ -179,6 +194,9 @@ final class LiveSpeech {
             engine.inputNode.removeTap(onBus: 0)
             tapped = false
         }
+        captureSignal?.cancel()
+        captureSignal = nil
+        captureInbox = nil
         request?.endAudio()
         task?.cancel()
         request = nil
@@ -196,21 +214,16 @@ final class LiveSpeech {
         engine.stop()
     }
 
-    func speakWav(_ data: Data, onComplete: @escaping () -> Void) throws -> Bool {
-        guard engine.isRunning else { return false }
-        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
-        try data.write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let file = try AVAudioFile(forReading: url)
-        guard file.length > 0, file.length <= Int64(UInt32.max),
-              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
-                                            frameCapacity: AVAudioFrameCount(file.length)) else { return false }
-        try file.read(into: buffer)
+    func speakWav(_ data: Data, onComplete: @escaping () -> Void) -> Bool {
+        guard engine.isRunning, let buffer = PCMVoiceWAV.decode(data) else { return false }
         stopSpeaking()
         isSpeaking = true
         synthesisFinished = false
         playbackCompleted = onComplete
-        play(buffer, id: playbackID)
+        guard play(buffer, id: playbackID) else {
+            stopSpeaking()
+            return false
+        }
         synthesisFinished = true
         finishPlaybackIfReady()
         return true
@@ -242,15 +255,16 @@ final class LiveSpeech {
         playbackCompleted = nil
     }
 
-    private func play(_ input: AVAudioPCMBuffer, id: Int) {
+    @discardableResult
+    private func play(_ input: AVAudioPCMBuffer, id: Int) -> Bool {
         guard input.frameLength > 0 else {
             synthesisFinished = true
             finishPlaybackIfReady()
-            return
+            return false
         }
         let capacity = AVAudioFrameCount(ceil(Double(input.frameLength) * playbackFormat.sampleRate / input.format.sampleRate)) + 64
         guard let converter = AVAudioConverter(from: input.format, to: playbackFormat),
-              let output = AVAudioPCMBuffer(pcmFormat: playbackFormat, frameCapacity: capacity) else { return }
+              let output = AVAudioPCMBuffer(pcmFormat: playbackFormat, frameCapacity: capacity) else { return false }
         var supplied = false
         var conversionError: NSError?
         let status = converter.convert(to: output, error: &conversionError) { _, outStatus in
@@ -262,7 +276,7 @@ final class LiveSpeech {
             outStatus.pointee = .haveData
             return input
         }
-        guard status != .error, output.frameLength > 0 else { return }
+        guard status != .error, output.frameLength > 0 else { return false }
         pendingBuffers += 1
         player.scheduleBuffer(output, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in
@@ -272,6 +286,7 @@ final class LiveSpeech {
             }
         }
         if !player.isPlaying { player.play() }
+        return true
     }
 
     private func finishPlaybackIfReady() {

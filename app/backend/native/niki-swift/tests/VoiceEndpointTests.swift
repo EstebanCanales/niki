@@ -32,6 +32,26 @@ struct VoiceEndpointTests {
             let level = tick.isMultiple(of: 2) ? 0.06 : 0.025
             precondition(!continuingSpeech.shouldSend(level: level, hasText: true, at: start + .milliseconds(tick * 100)))
         }
+        var earlyQuestion = VoiceEndpoint()
+        earlyQuestion.speechChanged(at: start)
+        precondition(!earlyQuestion.shouldSend(level: 0, hasText: true, clearBoundary: true,
+                                               at: start + .milliseconds(649)))
+        precondition(earlyQuestion.shouldSend(level: 0, hasText: true, clearBoundary: true,
+                                              at: start + .milliseconds(650)))
+        precondition(!earlyQuestion.shouldSend(level: 0.02, hasText: true, clearBoundary: true,
+                                               at: start + .milliseconds(700)))
+        precondition(!earlyQuestion.shouldSend(level: 0, hasText: true, clearBoundary: true,
+                                               at: start + .milliseconds(1349)))
+        var adaptive = VoiceEndpoint()
+        adaptive.speechChanged(at: start)
+        precondition(!adaptive.shouldSend(level: 0, hasText: true, hypothesis: "¿Cuándo?",
+                                          at: start + .milliseconds(449)))
+        precondition(adaptive.shouldSend(level: 0, hasText: true, hypothesis: "¿Cuándo?",
+                                         at: start + .milliseconds(450)))
+        precondition(!adaptive.shouldSend(level: 0, hasText: true, hypothesis: "porque",
+                                          at: start + .milliseconds(1600)))
+        precondition(!adaptive.shouldSend(level: 0, hasText: true, hypothesis: "I was thinking…",
+                                          at: start + .milliseconds(1600)))
         print("VoiceEndpoint: silence, pauses, speech, and changing background noise passed")
     }
 }

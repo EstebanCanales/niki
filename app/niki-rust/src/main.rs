@@ -132,7 +132,7 @@ impl Niki {
                 if input.is_empty() || self.busy {
                     return Task::none();
                 }
-                if matches!(self.connection, ConnectionStatus::Offline { .. }) {
+                if matches!(self.connection, ConnectionStatus::Offline { .. } | ConnectionStatus::Unauthorized { .. }) {
                     self.error = Some(self.connection.detail());
                     return Task::none();
                 }
@@ -259,7 +259,7 @@ impl Niki {
                 }
             },
             Message::TestCompanion => {
-                if self.busy || matches!(self.connection, ConnectionStatus::Offline { .. }) {
+                if self.busy || matches!(self.connection, ConnectionStatus::Offline { .. } | ConnectionStatus::Unauthorized { .. }) {
                     return Task::none();
                 }
                 self.busy = true;
@@ -347,7 +347,7 @@ impl Niki {
                 .spacing(8),
             ]
             .spacing(8),
-            None if matches!(self.connection, ConnectionStatus::Offline { .. }) => column![
+            None if matches!(self.connection, ConnectionStatus::Offline { .. } | ConnectionStatus::Unauthorized { .. }) => column![
                 text(self.connection.detail()).size(14),
                 button("Revisar conexión").on_press(Message::RetryConnection)
             ]
@@ -471,15 +471,26 @@ fn companion_state_label(state: CompanionState) -> &'static str {
     }
 }
 
+/// Cliente con la clave local en cada pedido; el backend rechaza todo lo que llega sin ella.
+fn backend_request(method: reqwest::Method, url: String) -> reqwest::RequestBuilder {
+    let request = reqwest::Client::new().request(method, url);
+    match niki_companion::connection::local_api_key() {
+        Some(key) => request.header("x-niki-api-key", key),
+        None => request,
+    }
+}
+
 async fn check_backend(backend: String) -> ConnectionStatus {
-    match reqwest::Client::new()
-        .get(format!("{backend}/healthz"))
+    match backend_request(reqwest::Method::GET, format!("{backend}/healthz"))
         .send()
         .await
     {
         Ok(response) if response.status().is_success() => ConnectionStatus::Ready {
             summary: "Hermes conectado".to_owned(),
         },
+        Ok(response) if response.status() == reqwest::StatusCode::UNAUTHORIZED => {
+            ConnectionStatus::Unauthorized { endpoint: backend }
+        }
         _ => ConnectionStatus::offline(backend),
     }
 }
@@ -505,8 +516,7 @@ async fn send_chat(backend: String, messages: Vec<ChatMessage>) -> Result<String
         "messages": conversation,
     });
 
-    let response = reqwest::Client::new()
-        .post(format!("{backend}/chat/stream"))
+    let response = backend_request(reqwest::Method::POST, format!("{backend}/chat/stream"))
         .json(&body)
         .send()
         .await
@@ -543,8 +553,7 @@ async fn play_validated_audio(audio: VoiceAudio) -> Result<(), String> {
 }
 
 async fn test_tts_for_text(backend: String, text: String) -> Result<VoiceAudio, String> {
-    let response = reqwest::Client::new()
-        .post(format!("{backend}/voice/synthesize"))
+    let response = backend_request(reqwest::Method::POST, format!("{backend}/voice/synthesize"))
         .json(&json!({
             "text": text,
             "language": "es-ES",

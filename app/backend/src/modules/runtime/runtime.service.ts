@@ -1,3 +1,5 @@
+import { safeEqual } from "../../common/local-api-key";
+import { COMPUTER_APPROVAL_RUN_PREFIX } from "../computer/human-approval";
 import { resolve } from "path";
 import {
   BadRequestException,
@@ -428,16 +430,28 @@ export class RuntimeService implements OnModuleDestroy {
   ) {
     this.ensureHeartbeat();
     this.ensureHermesConfigWatch();
+    // Las aprobaciones de acciones sobre la Mac usan la misma tarjeta que las de Hermes.
+    this.computer.onApprovalEvents({
+      request: (req) => {
+        this.pendingApprovals.set(req.id, req);
+        this.broadcast({ kind: "approval_request", payload: req });
+      },
+      resolved: (res) => {
+        this.pendingApprovals.delete(res.id);
+        this.broadcast({ kind: "approval_resolved", payload: res });
+      },
+    });
   }
 
   onModuleDestroy() {
+    this.computer.onApprovalEvents(null);
     if (this.heartbeatId) clearInterval(this.heartbeatId);
     unwatchFile(this.hermesConfigFilePath, this.handleHermesConfigWatch);
   }
 
   assertWrapperAuthorized(req: Request) {
     const expected = this.configService.get().wrapperApiKey;
-    if (expected && wrapperApiKeyFrom(req) !== expected) {
+    if (!safeEqual(wrapperApiKeyFrom(req), expected)) {
       throw new ForbiddenException("invalid wrapper api key");
     }
   }
@@ -445,14 +459,14 @@ export class RuntimeService implements OnModuleDestroy {
   assertRuntimeEventsAuthorized(req: Request) {
     const expected = this.configService.get().wrapperApiKey;
     const queryApiKey = String(req.query.apiKey ?? "").trim();
-    if (expected && wrapperApiKeyFrom(req) !== expected && queryApiKey !== expected) {
+    if (!safeEqual(wrapperApiKeyFrom(req), expected) && !safeEqual(queryApiKey, expected)) {
       throw new ForbiddenException("invalid runtime events api key");
     }
   }
 
   assertInternal(req: Request) {
     const expected = this.configService.get().internalApiKey;
-    if (expected && internalApiKeyFrom(req) !== expected) {
+    if (!safeEqual(internalApiKeyFrom(req), expected)) {
       throw new ForbiddenException("invalid internal api key");
     }
   }
@@ -674,7 +688,7 @@ export class RuntimeService implements OnModuleDestroy {
       provider: "hermes",
       agentProvider: "hermes",
       apiServerUrl: runtimeConfig.apiServerUrl,
-      apiKey: runtimeConfig.apiKey,
+      // La clave del runtime nunca sale del backend: solo se informa si está puesta.
       hasApiKey: Boolean(runtimeConfig.apiKey),
       model: runtimeConfig.model,
       contextLengthOverride: runtimeConfig.contextLengthOverride,
@@ -1531,6 +1545,24 @@ export class RuntimeService implements OnModuleDestroy {
       throw new BadRequestException("choice is required");
     }
 
+    // Aprobaciones de control de la Mac: se resuelven aquí mismo, no en Hermes.
+    if (runId.startsWith(COMPUTER_APPROVAL_RUN_PREFIX)) {
+      const resolved = this.computer.resolveApproval(runId, choice, resolveAll);
+      if (resolveAll) {
+        // `all` también vale para las de Hermes que sigan pendientes.
+        const hermesRuns = new Set(
+          Array.from(this.pendingApprovals.values())
+            .map((a) => a.runId)
+            .filter((id) => !id.startsWith(COMPUTER_APPROVAL_RUN_PREFIX)),
+        );
+        for (const hermesRunId of hermesRuns) {
+          await this.respondToApproval({ runId: hermesRunId, choice, all: true }).catch(() => null);
+        }
+      }
+      if (!resolved) throw new BadRequestException("approval not found or already answered");
+      return { ok: true, approval: { runId, choice, resolved } };
+    }
+
     const response = await fetch(`${runtimeConfig.apiServerUrl}/v1/runs/${runId}/approval`, {
       method: "POST",
       headers: {
@@ -1547,6 +1579,8 @@ export class RuntimeService implements OnModuleDestroy {
     if (!response.ok) {
       throw new BadRequestException(`Hermes approval failed: ${JSON.stringify(payload)}`);
     }
+    // "Todas" desde una tarjeta de Hermes también responde las de la Mac que esperan.
+    if (resolveAll) this.computer.resolveApproval("", choice, true);
 
     // Qué herramienta pedía cada aprobación, antes de que se vacíe la lista: sin esto la
     // señal diría "rechazó algo" en vez de "rechazó un borrado con terminal".

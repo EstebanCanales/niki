@@ -26,8 +26,12 @@ struct HermesBridge {
         let settings = try? String(contentsOf: checkout.appending(path: ".env"), encoding: .utf8)
         let localPort = Self.setting("PORT", in: settings).flatMap(Int.init)
         let fallbackAddress = localPort.map { "http://127.0.0.1:" + String($0) }
-        let localKey = Self.setting("WRAPPER_API_KEY", in: settings)
-            ?? Self.setting("CLAWBOT_API_KEY", in: settings)
+        // La clave que genera el backend la primera vez que arranca (.niki/api-key, 600).
+        let generatedKey = (try? String(contentsOf: checkout.appending(path: ".niki/api-key"), encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let localKey = [Self.setting("WRAPPER_API_KEY", in: settings),
+                        Self.setting("CLAWBOT_API_KEY", in: settings),
+                        generatedKey].compactMap { $0 }.first { !$0.isEmpty }
         guard let address = environment["NIKI_BRIDGE_URL"] ?? fallbackAddress,
               let url = URL(string: address), url.scheme == "http", url.host == "127.0.0.1",
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,

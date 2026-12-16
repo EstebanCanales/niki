@@ -6,6 +6,12 @@ import { HealthService } from "./health.service";
 export class HealthController {
   constructor(@Inject(HealthService) private readonly healthService: HealthService) {}
 
+  /** Única ruta pública: no expone configuración, solo que el proceso responde. */
+  @Get("livez")
+  live() {
+    return { ok: true, service: "niki-core-backend" };
+  }
+
   @Get("internal/health")
   getHealth() {
     return this.healthService.status();

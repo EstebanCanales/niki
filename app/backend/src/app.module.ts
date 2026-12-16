@@ -8,6 +8,7 @@ import { IdentityModule } from "./modules/identity/identity.module";
 import { RuntimeModule } from "./modules/runtime/runtime.module";
 import { AgentModule } from "./modules/agent/agent.module";
 import { VoiceModule } from "./modules/voice/voice.module";
+import { LocalSecurityMiddleware } from "./common/local-security.middleware";
 import { RequestLoggerMiddleware } from "./common/request-logger.middleware";
 import { WrapperModule } from "./wrapper/wrapper.module";
 
@@ -26,6 +27,6 @@ import { WrapperModule } from "./wrapper/wrapper.module";
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(RequestLoggerMiddleware).forRoutes("*");
+    consumer.apply(RequestLoggerMiddleware, LocalSecurityMiddleware).forRoutes("*");
   }
 }

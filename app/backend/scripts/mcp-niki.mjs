@@ -10,13 +10,41 @@
  *
  * Habla JSON-RPC 2.0 por stdin/stdout (transporte stdio de MCP) y reenvía cada llamada a
  * `POST /computer/action` del backend. Stdio y no HTTP porque no hay que abrir otro
- * puerto ni manejar autenticación: el proceso lo lanza el propio runtime.
+ * puerto: el proceso lo lanza el propio runtime. Al backend sí hay que mandarle la clave
+ * local (app/backend/.niki/api-key, o NIKI_API_KEY), porque ya no acepta pedidos sin ella.
  *
  * Se registra con:
  *   hermes mcp add niki --command node --args <ruta a este archivo>
  */
 
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 const BACKEND = process.env.NIKI_BACKEND_URL || "http://127.0.0.1:8000";
+const AQUI = dirname(fileURLToPath(import.meta.url));
+
+function claveLocal() {
+  const env = (process.env.NIKI_API_KEY || process.env.WRAPPER_API_KEY || "").trim();
+  if (env) return env;
+  const archivo = process.env.NIKI_API_KEY_FILE || resolve(AQUI, "..", ".niki", "api-key");
+  try {
+    return readFileSync(archivo, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+function cabeceras(extra = {}) {
+  const clave = claveLocal();
+  return { ...extra, ...(clave ? { "x-niki-api-key": clave } : {}) };
+}
+
+/**
+ * Una acción de alto riesgo espera hasta 90 s a que la persona la apruebe en la app, así
+ * que el corte de este lado tiene que ser más largo que esa espera.
+ */
+const ESPERA_ACCION_MS = Number(process.env.NIKI_ACTION_TIMEOUT_MS || "") || 120_000;
 
 /** Las que de verdad aportan algo que el terminal no puede hacer. */
 const PERMITIDAS = new Set([
@@ -42,6 +70,7 @@ function fallar(id, mensaje) {
 
 async function capacidades() {
   const res = await fetch(`${BACKEND}/computer/capabilities`, {
+    headers: cabeceras(),
     signal: AbortSignal.timeout(5_000),
   });
   if (!res.ok) throw new Error(`capabilities ${res.status}`);
@@ -65,9 +94,9 @@ async function ejecutar(nombre, args) {
   if (!PERMITIDAS.has(accion)) throw new Error(`acción no permitida: ${accion}`);
   const res = await fetch(`${BACKEND}/computer/action`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: BACKEND },
+    headers: cabeceras({ "Content-Type": "application/json" }),
     body: JSON.stringify({ action: accion, params: args || {} }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(ESPERA_ACCION_MS),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);

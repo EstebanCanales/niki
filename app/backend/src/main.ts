@@ -4,7 +4,10 @@ import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 
+import type { Request } from "express";
+
 import { AppModule } from "./app.module";
+import { isTrustedOrigin } from "./modules/common/request-context";
 
 async function bootstrap() {
   const logger = new Logger("Bootstrap");
@@ -15,8 +18,12 @@ async function bootstrap() {
   app.useBodyParser("json", { limit: "10mb" });
   app.useBodyParser("urlencoded", { limit: "10mb", extended: true });
 
+  // CORS solo para orígenes locales (la ventana de Tauri, localhost). Antes era "*",
+  // que dejaba a cualquier página web leer las respuestas del backend.
   app.enableCors({
-    origin: "*",
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      callback(null, isTrustedOrigin({ headers: { origin: origin ?? "" } } as unknown as Request));
+    },
     methods: ["GET", "POST", "OPTIONS"],
     allowedHeaders: [
       "Content-Type",

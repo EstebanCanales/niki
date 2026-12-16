@@ -53,3 +53,26 @@ fn each_companion_state_has_a_honest_voice_lab_hint() {
         "Necesito tu atención para continuar."
     );
 }
+
+#[test]
+fn speech_chunks_split_by_sentence_without_breaking_numbers() {
+    use niki_companion::voice::speech_chunks;
+    let chunks = speech_chunks(
+        "Listo, abrí el proyecto y corrí las pruebas. Pasaron todas en 3.5 segundos. ¿Querés que haga el commit ahora mismo?",
+    );
+    assert_eq!(
+        chunks,
+        vec![
+            "Listo, abrí el proyecto y corrí las pruebas.",
+            "Pasaron todas en 3.5 segundos.",
+            "¿Querés que haga el commit ahora mismo?",
+        ]
+    );
+}
+
+#[test]
+fn speech_chunks_join_very_short_sentences() {
+    use niki_companion::voice::speech_chunks;
+    assert_eq!(speech_chunks("Sí. Ya está. Lo dejé en el escritorio."), vec!["Sí. Ya está. Lo dejé en el escritorio."]);
+    assert!(speech_chunks("   ").is_empty());
+}

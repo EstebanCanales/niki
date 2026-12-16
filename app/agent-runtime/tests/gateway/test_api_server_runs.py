@@ -127,6 +127,42 @@ class TestStartRun:
                 assert status["object"] == "hermes.run"
 
     @pytest.mark.asyncio
+    async def test_start_passes_reasoning_effort_to_agent(self, adapter):
+        """NIKI: el backend puede pedir menos razonamiento para un turno corto."""
+        app = _create_runs_app(adapter)
+        async with TestClient(TestServer(app)) as cli:
+            with patch.object(adapter, "_create_agent") as mock_create:
+                mock_agent = MagicMock()
+                mock_agent.run_conversation.return_value = {"final_response": "done"}
+                mock_agent.session_prompt_tokens = 0
+                mock_agent.session_completion_tokens = 0
+                mock_agent.session_total_tokens = 0
+                mock_create.return_value = mock_agent
+
+                resp = await cli.post("/v1/runs", json={"input": "hola", "reasoning_effort": "low"})
+                assert resp.status == 202
+                for _ in range(50):
+                    if mock_create.called:
+                        break
+                    await asyncio.sleep(0.02)
+                assert mock_create.call_args.kwargs["reasoning_effort"] == "low"
+
+    def test_create_agent_reasoning_override(self, adapter):
+        """Un esfuerzo válido reemplaza el de config.yaml; uno inválido no."""
+        with patch("run_agent.AIAgent") as mock_agent_cls, \
+             patch("gateway.run._resolve_runtime_agent_kwargs", return_value={}), \
+             patch("gateway.run._resolve_gateway_model", return_value="m"), \
+             patch("gateway.run._load_gateway_config", return_value={}), \
+             patch("gateway.run.GatewayRunner._load_reasoning_config", return_value={"enabled": True, "effort": "medium"}), \
+             patch("gateway.run.GatewayRunner._load_fallback_model", return_value=None), \
+             patch("hermes_cli.tools_config._get_platform_tools", return_value=set()), \
+             patch.object(adapter, "_ensure_session_db", return_value=None):
+            adapter._create_agent(reasoning_effort="low")
+            assert mock_agent_cls.call_args.kwargs["reasoning_config"] == {"enabled": True, "effort": "low"}
+            adapter._create_agent(reasoning_effort="rapidísimo")
+            assert mock_agent_cls.call_args.kwargs["reasoning_config"] == {"enabled": True, "effort": "medium"}
+
+    @pytest.mark.asyncio
     async def test_start_invalid_json_returns_400(self, adapter):
         app = _create_runs_app(adapter)
         async with TestClient(TestServer(app)) as cli:
@@ -521,3 +557,14 @@ class TestStopRun:
                 body = await events_resp.text()
                 # Stream should have received run.failed and closed
                 assert "run.failed" in body or "stream closed" in body
+
+
+class TestPrewarm:
+    @pytest.mark.asyncio
+    async def test_prewarm_imports_agent_without_raising(self, adapter):
+        """NIKI: la precarga importa el agente y nunca rompe el arranque."""
+        with patch.object(APIServerAdapter, "_import_agent_modules") as mock_import:
+            await adapter._prewarm_agent_imports()
+            mock_import.assert_called_once()
+        with patch.object(APIServerAdapter, "_import_agent_modules", side_effect=ImportError("x")):
+            await adapter._prewarm_agent_imports()

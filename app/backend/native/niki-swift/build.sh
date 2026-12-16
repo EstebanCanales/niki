@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 app="$PWD/Niki.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "${TMPDIR:-/tmp}/niki-swift-module-cache"
-swiftc -module-cache-path "${TMPDIR:-/tmp}/niki-swift-module-cache" -parse-as-library Niki.swift LiveSpeech.swift VoiceEndpoint.swift HermesBridge.swift LocalTraining.swift ChatStream.swift WhisperDraft.swift NeuralVoice.swift SpokenReply.swift HestiaPersona.swift CalendarRequest.swift CalendarCard.swift SpeechChunks.swift VoiceTurnTrace.swift PCMVoiceWAV.swift VoiceInterruption.swift TranscriptDraft.swift CaptureFrameInbox.swift HestiaDiagnostics.swift HestiaRoute.swift -o "$app/Contents/MacOS/Niki" -framework SwiftUI -framework AppKit -framework AVFoundation -framework Speech -framework EventKit
+swiftc -module-cache-path "${TMPDIR:-/tmp}/niki-swift-module-cache" -parse-as-library Niki.swift LiveSpeech.swift VoiceEndpoint.swift HermesBridge.swift LocalTraining.swift ChatStream.swift LocalChat.swift ChatMemory.swift WhisperDraft.swift NeuralVoice.swift SpokenReply.swift HestiaPersona.swift CalendarRequest.swift CalendarCard.swift SpeechChunks.swift VoiceTurnTrace.swift PCMVoiceWAV.swift VoiceInterruption.swift TranscriptDraft.swift CaptureFrameInbox.swift HestiaDiagnostics.swift HestiaRoute.swift -o "$app/Contents/MacOS/Niki" -framework SwiftUI -framework AppKit -framework AVFoundation -framework Speech -framework EventKit
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

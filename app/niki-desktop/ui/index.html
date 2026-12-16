@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Niki</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app" data-state="idle">
+      <header class="topbar" data-tauri-drag-region>
+        <div class="brand" data-tauri-drag-region>
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>Niki</span>
+        </div>
+        <div class="status" id="status" role="status" aria-live="polite">
+          <span class="status-light"></span>
+          <span class="status-text">Conectando…</span>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" id="history-toggle" aria-expanded="false" aria-controls="history" title="Conversaciones (⌘K)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+          </button>
+          <button class="icon-btn" id="voice-toggle" aria-pressed="false" title="Leer las respuestas en voz alta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" /><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /></svg>
+          </button>
+          <button class="icon-btn" id="new-chat" title="Conversación nueva">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+          <button class="icon-btn" id="settings-open" title="Ajustes (⌘,)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.54V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.54-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.54V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.54 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <aside class="history" id="history" aria-label="Conversaciones" hidden>
+        <div class="history-head">
+          <input id="history-search" type="search" placeholder="Buscar conversaciones" autocomplete="off" />
+        </div>
+        <ol class="history-list" id="history-list"></ol>
+        <p class="history-empty" id="history-empty">Todavía no hay conversaciones guardadas.</p>
+      </aside>
+
+      <section class="approvals" id="approvals" aria-live="assertive"></section>
+
+      <main class="stage">
+        <div class="hero" id="hero">
+          <div class="orb" id="orb" aria-hidden="true">
+            <div class="orb-core"></div>
+            <div class="orb-ring r1"></div>
+            <div class="orb-ring r2"></div>
+          </div>
+          <p class="hero-title">¿En qué te ayudo?</p>
+          <p class="hero-sub" id="hero-sub">Escribime y lo hago en tu Mac. Lo que sea delicado te lo pregunto antes.</p>
+          <div class="suggestions" id="suggestions">
+            <button>Resumime qué cambió hoy en el repo</button>
+            <button>Abrí Spotify y poné algo tranquilo</button>
+            <button>¿Qué tengo pendiente en la terminal?</button>
+          </div>
+        </div>
+        <ol class="messages" id="messages"></ol>
+      </main>
+
+      <footer class="composer-wrap">
+        <form class="composer" id="composer">
+          <div class="mini-orb" aria-hidden="true"></div>
+          <textarea id="input" rows="1" placeholder="Escribile a Niki… o mantené ⌥ Espacio para hablar" autocomplete="off"></textarea>
+          <button type="button" class="mic" id="mic" title="Mantené presionado para hablar (⌥ Espacio)" aria-pressed="false">
+            <span class="mic-level" aria-hidden="true"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          </button>
+          <button type="submit" class="send" id="send" title="Enviar (Enter)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </button>
+          <button type="button" class="stop" id="stop" title="Detener" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+          </button>
+        </form>
+        <p class="footnote" id="footnote"></p>
+      </footer>
+
+      <dialog id="key-dialog">
+        <form method="dialog" class="key-form">
+          <h2>Falta la clave local</h2>
+          <p>
+            El backend genera una clave la primera vez que arranca y la guarda en
+            <code>app/backend/.niki/api-key</code>. Pegala acá para esta sesión.
+          </p>
+          <input id="key-input" type="password" autocomplete="off" placeholder="Clave local" />
+          <menu><button value="ok">Conectar</button></menu>
+        </form>
+      </dialog>
+
+      <dialog id="settings" class="settings">
+        <form method="dialog" class="settings-form">
+          <header class="settings-head">
+            <h2>Ajustes</h2>
+            <button class="icon-btn" value="close" title="Cerrar" aria-label="Cerrar">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </header>
+
+          <section>
+            <h3>Modelo principal</h3>
+            <p class="hint">El que usa Niki para pensar y actuar. Las preguntas simples y la voz usan el modelo rápido, más abajo.</p>
+            <div class="field-row">
+              <label>Proveedor
+                <select id="set-provider"></select>
+              </label>
+              <label>Modelo
+                <input id="set-model" type="text" autocomplete="off" spellcheck="false" />
+              </label>
+            </div>
+            <div class="field-actions">
+              <span class="field-note" id="set-model-note"></span>
+              <button type="button" class="btn primary" id="set-model-save">Guardar modelo</button>
+            </div>
+          </section>
+
+          <section>
+            <h3>Control de tu Mac</h3>
+            <div class="choices" role="radiogroup" aria-label="Control de tu Mac">
+              <label class="choice"><input type="radio" name="set-mode" value="guarded" />
+                <span><b>Preguntar antes de lo delicado</b><small>Correr comandos, escribir archivos, cerrar apps o tipear en una terminal espera tu permiso.</small></span>
+              </label>
+              <label class="choice"><input type="radio" name="set-mode" value="locked" />
+                <span><b>Solo mirar</b><small>Con el control de la Mac solo puede leer: no hace clics, no tipea ni escribe archivos.</small></span>
+              </label>
+            </div>
+            <p class="field-note" id="set-mode-note"></p>
+          </section>
+
+          <section>
+            <h3>Velocidad</h3>
+            <label class="switch"><input type="checkbox" id="set-rapida" /> <span>Contestar al toque las preguntas simples</span></label>
+            <p class="field-note">Las preguntas de charla o de conocimiento general las contesta un modelo rápido. Si necesita tu Mac, tu memoria o internet, pasa sola al agente.</p>
+            <div class="field-row">
+              <label>Modelo rápido
+                <input id="set-fast-model" type="text" list="fast-models" autocomplete="off" spellcheck="false" />
+              </label>
+              <datalist id="fast-models">
+                <option value="llama-3.3-70b-versatile">Mejor respuesta</option>
+                <option value="llama-3.1-8b-instant">Más rápido</option>
+              </datalist>
+            </div>
+            <div class="field-actions">
+              <span class="field-note" id="set-fast-model-note"></span>
+              <button type="button" class="btn" id="set-fast-model-save">Guardar modelo rápido</button>
+            </div>
+          </section>
+
+          <section>
+            <h3>Voz</h3>
+            <label class="switch"><input type="checkbox" id="set-voice" /> <span>Leer las respuestas en voz alta</span></label>
+            <label class="switch"><input type="checkbox" id="set-autosend" /> <span>Mandar lo que dije apenas termino de hablar</span></label>
+          </section>
+
+          <section>
+            <h3>Conexión y datos</h3>
+            <div class="field-actions wrap">
+              <button type="button" class="btn" id="set-key">Cambiar la clave local</button>
+              <button type="button" class="btn danger" id="set-clear-history">Borrar el historial</button>
+            </div>
+            <p class="hint">El historial vive solo en esta ventana, en tu Mac.</p>
+          </section>
+        </form>
+      </dialog>
+    </div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

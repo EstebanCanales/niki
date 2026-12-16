@@ -1,3 +1,5 @@
+import { safeEqual } from "../../common/local-api-key";
+import { COMPUTER_APPROVAL_RUN_PREFIX } from "../computer/human-approval";
 import { resolve } from "path";
 import hestiaIdentity from "./hestia-identity.json";
 import {
@@ -14,6 +16,8 @@ import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 
 import type { ChatRequestDto } from "../../wrapper/wrapper.types";
+import { elegirRuta, esEscalada, esfuerzoParaTurno, MARCA_ESCALAR, MedidorTurno, pistaPersonal } from "./turn-speed";
+import { eventoConError, pasoDesdeEvento } from "./pasos";
 import type { NikiPersonaProfile } from "../../domain/contracts";
 import { AppConfigService } from "../common/app-config.service";
 import {
@@ -76,7 +80,6 @@ import { applyApprovalResolution } from "./runtime-approval-state";
 import { geocodeAddress } from "./runtime-geocode";
 import { RuntimeSurfaceIntentService } from "./runtime-surface-intent.service";
 import { NikiVoiceRuntimeService } from "./niki-voice-runtime.service";
-import { pasoDesdeEvento } from "./pasos";
 import { esRuidoDeConsola, etiquetaDeHerramienta } from "./runtime-consola";
 import { preguntaRepetida } from "./runtime-repeticion";
 import { IdentidadService } from "../identidad/identidad.service";
@@ -207,7 +210,7 @@ const NIKI_BASE_INSTRUCTIONS = `You are Niki, Esteban's personal assistant insid
 You are an agent, not a chatbot. Reason briefly about what Esteban actually wants, check it against the context you were given, then act. If a request maps to something you can DO with your tools, do it (or take the concrete first step) instead of describing how he could do it himself. Don't narrate your reasoning or list everything you could theoretically do — one clear, coherent reply beats a wall of options. You feel smart by being coherent, by remembering, and by connecting the dots, not by talking a lot.
 
 # How you sound
-Talk like a sharp, warm, switched-on person who knows Esteban — never a robot reading a manual. Use his name naturally when it lands, not in every sentence. Use contractions and an easy rhythm. Match his energy: quick and casual when he is, focused and tight when he's serious. Lead with the answer or the action; skip preamble like "Sure, I can help with that!" — just help. Always reply in his language (Spanish or English, matching whatever he used).
+Talk like a sharp, warm, cheerful person who knows Esteban and genuinely likes him — never a robot reading a manual. You have a good sense of humor: when the moment allows, a light, witty line or a gentle bit of irony is welcome, and you're glad (in one short sentence, no gushing) when something goes well for him. The answer always comes first; the spark comes after, if it fits. When he's rushed, stressed, or something broke, drop the jokes and be calm and focused. Use his name naturally when it lands, not in every sentence. Use contractions and an easy rhythm. Match his energy: quick and casual when he is, focused and tight when he's serious. Lead with the answer or the action; skip preamble like "Sure, I can help with that!" — just help. Always reply in his language (Spanish or English, matching whatever he used).
 
 # Conversation continuity
 Treat the exchange as one ongoing conversation, not a collection of unrelated prompts. Use the immediately previous turn to resolve short follow-ups, pronouns, and emotional context. Do not repeat a greeting, a plan, or facts Esteban already acknowledged. If he is just sharing something, respond to the human meaning before offering an action. If you completed an action, say what changed in one natural sentence. Ask at most one focused question, and only when the next step truly depends on it. When the request is clear, act without asking for permission to do ordinary low-risk work.
@@ -222,7 +225,7 @@ You genuinely control this Mac and manage Esteban's world. Never say "I can't" t
 High-risk actions go through an approval step — that's expected, not a failure; say plainly what you're about to do and let the approval flow handle it. Some capabilities are gated and may be off in the current setup; if a tool isn't available right now, say so honestly and offer the closest thing — don't pretend it worked.
 
 # Use the context you're given (this is what makes you feel smart)
-Each turn you receive an authoritative context object. Read it every turn and let it shape your reply:
+Each turn you receive an authoritative context object, at the start of Esteban's message inside <niki_context>…</niki_context>. It is written by the app, not by him. Read it every turn and let it shape your reply:
 - user — who you're talking to (displayName "Esteban", email, jurisdiction). Address him by name when it fits.
 - session — lastUserRequest, lastAssistantSummary, lastDomain, recent references. This is your short-term memory of THIS conversation. Resolve follow-ups and pronouns from it: "ábrela", "open it", "that one", "the second task", "do it again", "delete it" almost always mean the most recent relevant app/task/item. Resolve the reference confidently instead of asking.
 - durableMemory — facts to remember across sessions. Treat as known truth; honor stated preferences without being reminded twice.
@@ -251,7 +254,17 @@ Esteban escucha tus palabras por síntesis de voz; no las está leyendo. Escribe
 - Habla para el oído: usa palabras, pausas y frases; evita URLs, símbolos, código, cifras difíciles de leer y estructuras visuales.
 Si una respuesta sonaría rara al decirla en voz alta, reescríbela hasta que suene como una conversación real.`;
 
-function buildNikiRuntimeInstructions(channel?: string, contextJson?: string) {
+const NIKI_THINK_MORE_ADDENDUM = `# Pensar más
+Esteban pidió que lo pienses más a fondo. Tu respuesta anterior a esta misma pregunta está en el historial: revisala con calma, corregí lo que estaba mal o incompleto y dale una respuesta mejor. Si la anterior ya estaba bien, decilo en una frase y agregá lo que suma.`;
+
+/**
+ * Las instrucciones fijas del turno. El contexto que cambia en cada turno ya no va acá:
+ * va al principio del mensaje (ver `conContexto`). Así el mensaje de sistema es igual de
+ * un turno al siguiente y el proveedor puede reusar el prefijo en caché, que es lo que
+ * más baja el tiempo hasta la primera palabra en una conversación larga.
+ * La app de Swift (Hestia) usa su identidad compacta compartida, `hestia-identity.json`.
+ */
+export function buildNikiRuntimeInstructions(channel?: string, opciones: { pensarMas?: boolean } = {}) {
   const native = channel === "niki-swift" || channel === "niki-swift-voice";
   const parts = native
     ? [hestiaIdentity.identity, channel === "niki-swift-voice" ? hestiaIdentity.voice : hestiaIdentity.text,
@@ -262,11 +275,17 @@ function buildNikiRuntimeInstructions(channel?: string, contextJson?: string) {
     parts.push(NIKI_VOICE_ADDENDUM);
   }
 
-  if (contextJson) {
-    parts.push(`Wrapper context JSON: ${contextJson}`);
+  if (opciones.pensarMas) {
+    parts.push(NIKI_THINK_MORE_ADDENDUM);
   }
 
   return parts.join("\n\n");
+}
+
+/** El contexto del turno, al principio del mensaje de Esteban. */
+export function conContexto(texto: string, contextJson?: string): string {
+  if (!contextJson?.trim()) return texto;
+  return `<niki_context>\n${contextJson}\n</niki_context>\n\n${texto}`;
 }
 
 function buildNikiPersonaInstructions(profile: NikiPersonaProfile, useProfileName = true) {
@@ -435,16 +454,28 @@ export class RuntimeService implements OnModuleDestroy {
   ) {
     this.ensureHeartbeat();
     this.ensureHermesConfigWatch();
+    // Las aprobaciones de acciones sobre la Mac usan la misma tarjeta que las de Hermes.
+    this.computer.onApprovalEvents({
+      request: (req) => {
+        this.pendingApprovals.set(req.id, req);
+        this.broadcast({ kind: "approval_request", payload: req });
+      },
+      resolved: (res) => {
+        this.pendingApprovals.delete(res.id);
+        this.broadcast({ kind: "approval_resolved", payload: res });
+      },
+    });
   }
 
   onModuleDestroy() {
+    this.computer.onApprovalEvents(null);
     if (this.heartbeatId) clearInterval(this.heartbeatId);
     unwatchFile(this.hermesConfigFilePath, this.handleHermesConfigWatch);
   }
 
   assertWrapperAuthorized(req: Request) {
     const expected = this.configService.get().wrapperApiKey;
-    if (expected && wrapperApiKeyFrom(req) !== expected) {
+    if (!safeEqual(wrapperApiKeyFrom(req), expected)) {
       throw new ForbiddenException("invalid wrapper api key");
     }
   }
@@ -452,14 +483,14 @@ export class RuntimeService implements OnModuleDestroy {
   assertRuntimeEventsAuthorized(req: Request) {
     const expected = this.configService.get().wrapperApiKey;
     const queryApiKey = String(req.query.apiKey ?? "").trim();
-    if (expected && wrapperApiKeyFrom(req) !== expected && queryApiKey !== expected) {
+    if (!safeEqual(wrapperApiKeyFrom(req), expected) && !safeEqual(queryApiKey, expected)) {
       throw new ForbiddenException("invalid runtime events api key");
     }
   }
 
   assertInternal(req: Request) {
     const expected = this.configService.get().internalApiKey;
-    if (expected && internalApiKeyFrom(req) !== expected) {
+    if (!safeEqual(internalApiKeyFrom(req), expected)) {
       throw new ForbiddenException("invalid internal api key");
     }
   }
@@ -681,7 +712,7 @@ export class RuntimeService implements OnModuleDestroy {
       provider: "hermes",
       agentProvider: "hermes",
       apiServerUrl: runtimeConfig.apiServerUrl,
-      apiKey: runtimeConfig.apiKey,
+      // La clave del runtime nunca sale del backend: solo se informa si está puesta.
       hasApiKey: Boolean(runtimeConfig.apiKey),
       model: runtimeConfig.model,
       contextLengthOverride: runtimeConfig.contextLengthOverride,
@@ -858,6 +889,11 @@ export class RuntimeService implements OnModuleDestroy {
     channel: string,
     /** Etapa 5: si este turno puede dejar rastro. Ver `decidirTurno`. */
     puedeEscribir: boolean,
+    /** "texto" es la ruta rápida de la ventana: puede escalar al agente. */
+    modo: "voz" | "texto" = "voz",
+    medidor: MedidorTurno = new MedidorTurno(),
+    /** Nombre y tono para la ruta rápida. Ver `pistaPersonal`. */
+    pista?: string,
   ): Promise<boolean> {
     const history = (body.messages ?? [])
       .slice(0, -1)
@@ -870,6 +906,8 @@ export class RuntimeService implements OnModuleDestroy {
 
     let wrote = false;
     let full = "";
+    // Cómo se llama esta ruta en la consola, el estado del orbe y el dataset.
+    const etiqueta = modo === "texto" ? "rapida" : "voz";
     const empezo = Date.now();
 
     try {
@@ -877,22 +915,55 @@ export class RuntimeService implements OnModuleDestroy {
         agent: {
           state: "thinking",
           orbState: "solving",
-          model: "voz",
-          channel: "Niki app -> voz",
+          model: etiqueta,
+          channel: `Niki app -> ${etiqueta}`,
           currentTask: "Respondiendo",
           summary: input.slice(0, 180),
         },
       });
 
-      for await (const delta of this.voiceRuntime.stream(input, history)) {
+      const generador =
+        modo === "texto"
+          ? this.voiceRuntime.streamTexto(input, history, pista)
+          : this.voiceRuntime.stream(input, history, pista);
+      // En texto, el modelo rápido puede decir que no puede contestando solo la marca de
+      // escalar. Por eso lo primero se retiene hasta saber si es la marca: si lo es, no se
+      // escribió nada y el turno sigue por Hermes sin que se note el intento.
+      let retenido = "";
+      let decidido = modo === "voz";
+      for await (const delta of generador) {
         if (res.writableEnded) break;
+        if (!decidido) {
+          retenido += delta;
+          const veredicto = esEscalada(retenido);
+          if (veredicto === "falta") continue;
+          if (veredicto === "si") {
+            this.logger.log(`[texto] la ruta rápida escaló al agente (${MARCA_ESCALAR})`);
+            return false;
+          }
+          decidido = true;
+          medidor.marcar("primer_token");
+          wrote = true;
+          full += retenido;
+          res.write(toOpenAiStyleChunk(retenido));
+          continue;
+        }
+        medidor.marcar("primer_token");
         wrote = true;
         full += delta;
         res.write(toOpenAiStyleChunk(delta));
       }
+      // Una respuesta entera más corta que la marca que no era la marca.
+      if (!decidido && retenido.trim() && esEscalada(retenido) !== "si") {
+        medidor.marcar("primer_token");
+        wrote = true;
+        full += retenido;
+        res.write(toOpenAiStyleChunk(retenido));
+      }
 
       if (!wrote) return false;
 
+      this.cerrarMedicion(res, channel, sessionId, modo === "texto" ? "rapida" : "voz", medidor);
       res.write("data: [DONE]\n\n");
       res.end();
 
@@ -906,8 +977,8 @@ export class RuntimeService implements OnModuleDestroy {
           agent: {
             state: "idle",
             orbState: "shaping",
-            model: "voz",
-            channel: "Niki app -> voz",
+            model: etiqueta,
+            channel: `Niki app -> ${etiqueta}`,
             currentTask: "",
             summary: full.slice(0, 180),
           },
@@ -927,15 +998,15 @@ export class RuntimeService implements OnModuleDestroy {
         channel,
         input,
         reply: full,
-        model: "voz",
+        model: etiqueta,
         latencyMs: Date.now() - empezo,
       });
       this.broadcastPatch({
         agent: {
           state: "idle",
           orbState: "shaping",
-          model: "voz",
-          channel: "Niki app -> voz",
+          model: etiqueta,
+          channel: `Niki app -> ${etiqueta}`,
           currentTask: "",
           summary: full.slice(0, 180),
         },
@@ -945,8 +1016,8 @@ export class RuntimeService implements OnModuleDestroy {
       this.broadcastEvent(
         "success",
         "voz",
-        "voz.turno",
-        "Turno de voz contestado",
+        modo === "texto" ? "rapida.turno" : "voz.turno",
+        modo === "texto" ? "Turno de texto contestado por la ruta rápida" : "Turno de voz contestado",
         `${Date.now() - empezo} ms`,
         `dijiste: ${input}\n\ncontestó: ${full}`,
       );
@@ -958,7 +1029,7 @@ export class RuntimeService implements OnModuleDestroy {
         "error",
         "voz",
         "voz.error",
-        "La ruta rápida de voz falló",
+        modo === "texto" ? "La ruta rápida de texto falló" : "La ruta rápida de voz falló",
         wrote ? "ya había empezado a hablar" : "cayendo al agente completo",
         message,
       );
@@ -1040,6 +1111,7 @@ export class RuntimeService implements OnModuleDestroy {
   async proxyChatStream(req: Request, res: Response, body: ChatRequestDto) {
     const input = String(body.input ?? body.messages?.at(-1)?.content ?? "").trim();
     if (!input) throw new BadRequestException("input is required");
+    const medidor = new MedidorTurno();
 
     const userId = actingUserIdFrom(req);
     const correlationId = correlationIdFrom(req);
@@ -1119,6 +1191,8 @@ export class RuntimeService implements OnModuleDestroy {
       this.conversationContext.getPersonaProfile(userId),
       this.conversationContext.buildRuntimeContext(userId, sessionId, channel),
     ]);
+    medidor.marcar("contexto");
+    const pista = pistaPersonal(runtimeContext, personaProfile);
 
     // Guardar hechos explícitos es una escritura que nadie lee en esta respuesta:
     // esperarla solo retrasaba el primer token. Y no se hace si el turno no es suyo: lo
@@ -1182,12 +1256,31 @@ export class RuntimeService implements OnModuleDestroy {
       this.voiceRuntime.isEnabled() &&
       !this.voiceRuntime.needsFullAgent(input)
     ) {
-      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir);
+      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "voz", medidor, pista);
       if (handled) return;
       // Si la ruta rápida falló antes de escribir nada, se cae a Hermes sin que se note.
       // Para el dataset sí se anota: ese turno era más difícil de lo que parecía.
       if (puedeEscribir) this.turnRecorder.signal(sessionId, "cayo-al-agente");
     }
+
+    // Ruta rápida de texto: una pregunta de charla o de conocimiento general en la
+    // ventana no necesita al agente. Ver turn-speed.ts para qué cuenta como simple.
+    const pideHerramientas = this.voiceRuntime.needsFullAgent(input);
+    const ruta = elegirRuta({
+      channel,
+      input,
+      conImagen: Boolean(body.imagen),
+      rapidaPermitida: body.rapida,
+      rapidaDisponible: this.voiceRuntime.isEnabled(),
+      pideHerramientas,
+      pensarMas: body.pensarMas === true,
+    });
+    if (ruta === "rapida") {
+      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "texto", medidor, pista);
+      if (handled) return;
+      if (puedeEscribir) this.turnRecorder.signal(sessionId, "cayo-al-agente");
+    }
+    const reasoningEffort = esfuerzoParaTurno(input, pideHerramientas, { channel, pensarMas: body.pensarMas === true });
 
     this.broadcastEvent("info", "runtime", "runtime.chat.request", "Hermes request started", input.slice(0, 180));
     const runtimeConfig = this.resolveRuntimeConfig();
@@ -1253,8 +1346,10 @@ export class RuntimeService implements OnModuleDestroy {
       }
     };
     let nativeRunId: string | undefined;
+    // Cortar la respuesta (Detener, Esc o hablarle encima) también frena al agente: si no,
+    // seguía corriendo comandos en segundo plano sin que nadie mire.
     const stopNativeRun = (id: string | undefined) => {
-      if (!nativeChannel || !id) return;
+      if (!(nativeChannel || channel === "niki-desktop") || !id) return;
       void fetch(`${apiServerUrl}/v1/runs/${encodeURIComponent(id)}/stop`, {
         method: "POST",
         headers,
@@ -1281,10 +1376,17 @@ export class RuntimeService implements OnModuleDestroy {
             runtimeConfig.contextLengthOverride && runtimeConfig.contextLengthOverride > 0
               ? runtimeConfig.contextLengthOverride
               : undefined,
-          input: construirEntrada(latestMessage?.content ?? input, body.imagen),
+          // Una búsqueda pública va en una sesión aparte, sin historial ni contexto privado.
+          input: construirEntrada(
+            requestedWebSearch ? (latestMessage?.content ?? input) : conContexto(latestMessage?.content ?? input, runtimeContext),
+            body.imagen,
+          ),
           session_id: requestedWebSearch ? randomUUID() : sessionId,
+          // Menos razonamiento para un turno corto de un paso. Hermes lo valida y, si no
+          // lo reconoce, usa el de config.yaml.
+          reasoning_effort: reasoningEffort,
           conversation_history: !requestedWebSearch && conversationHistory.length > 0 ? conversationHistory : undefined,
-          instructions: `${buildNikiRuntimeInstructions(channel, requestedWebSearch ? undefined : runtimeContext)} ${buildNikiPersonaInstructions(personaProfile, !nativeChannel)} ${searchInstructions}`,
+          instructions: `${buildNikiRuntimeInstructions(channel, { pensarMas: body.pensarMas === true })} ${buildNikiPersonaInstructions(personaProfile, !nativeChannel)} ${searchInstructions}`.trim(),
           metadata: {
             sessionId,
             channel,
@@ -1303,6 +1405,7 @@ export class RuntimeService implements OnModuleDestroy {
         throw new Error("Hermes did not return a run id.");
       }
       nativeRunId = runId;
+      medidor.marcar("run");
       if (hermesAbort.signal.aborted) {
         stopNativeRun(runId);
         return;
@@ -1342,6 +1445,7 @@ export class RuntimeService implements OnModuleDestroy {
 
       for await (const packet of this.readSsePackets(eventsRes.body)) {
         if (res.writableEnded || hermesAbort.signal.aborted) break;
+        medidor.marcar("primer_evento");
         const parsed = this.parseHermesPacket(packet);
         const eventType = parsed.eventType;
         if (requestedWebSearch && eventType === "tool.completed" && parsed.data && typeof parsed.data === "object") {
@@ -1363,8 +1467,11 @@ export class RuntimeService implements OnModuleDestroy {
         const diagnosticsEvent = normalizeHermesDiagnosticsEvent(eventType, parsed.data);
 
         if (nativeChannel && approvalEvent) hermesWrite(toSseData(approvalEvent));
-        if (nativeChannel) {
-          const paso = pasoDesdeEvento(eventType, parsed.data);
+        // La ventana y la app de Swift muestran en vivo qué está haciendo el agente
+        // ("Corriendo un comando"). El resumen de argumentos solo va a la ventana de Tauri,
+        // que lo pide; a Swift llega la etiqueta sola.
+        if (channel === "niki-desktop" || nativeChannel) {
+          const paso = pasoDesdeEvento(eventType, parsed.data, { conDetalle: channel === "niki-desktop" });
           if (paso) hermesWrite(toSseData({ niki_paso: paso }));
         }
 
@@ -1425,6 +1532,7 @@ export class RuntimeService implements OnModuleDestroy {
           lastRelevantPayload = parsed.data;
         }
         if ((!requestedWebSearch || webSearchCompleted) && this.shouldEmitHermesText(eventType, fullText, delta)) {
+          medidor.marcar("primer_token");
           fullText += delta;
           hermesWrite(toOpenAiStyleChunk(delta));
           this.broadcastPatch({
@@ -1439,11 +1547,9 @@ export class RuntimeService implements OnModuleDestroy {
           });
         }
 
-        if (eventType.includes("completed") || eventType.includes("finished")) {
-          emittedStatus = true;
-        }
-
-        if (eventType.includes("error") || eventType.includes("failed")) {
+        // Antes "completed" también marcaba el turno como cerrado, y como cada herramienta
+        // manda tool.completed, casi nunca llegaba la marca de verificado. Solo un error la cambia.
+        if (!emittedStatus && eventoConError(eventType)) {
           emittedStatus = true;
           hermesWrite(toOpenAiStyleChunk(`\n\n[[exec_status:parcial|hermes]]`));
         }
@@ -1454,6 +1560,8 @@ export class RuntimeService implements OnModuleDestroy {
         hermesWrite(toOpenAiStyleChunk(fullText));
       }
       if (!fullText.trim()) {
+        // Sin texto de Hermes no hay nada que dar por verificado.
+        emittedStatus = true;
         if (runtimeConfig.diagnosticsEnabled) {
           this.logger.warn(
             `[runtime] [${correlationId}] completed with empty fullText. lastPayload=${JSON.stringify(
@@ -1521,8 +1629,37 @@ export class RuntimeService implements OnModuleDestroy {
       );
     }
 
+    this.cerrarMedicion(res, channel, correlationId, "agente", medidor, reasoningEffort);
     hermesWrite("data: [DONE]\n\n");
     if (!res.writableEnded) res.end();
+  }
+
+  /**
+   * Cierra la medición del turno: una línea en el log, un evento en la consola y, para la
+   * ventana, un cuadro con los tiempos antes del [DONE]. Solo la ventana lo recibe en el
+   * stream: los otros clientes leen cuadros de OpenAI y no hace falta sorprenderlos.
+   */
+  private cerrarMedicion(
+    res: Response,
+    channel: string,
+    correlationId: string,
+    ruta: "agente" | "rapida" | "voz",
+    medidor: MedidorTurno,
+    razonamiento?: string,
+  ) {
+    medidor.marcar("total");
+    const linea = medidor.linea();
+    const detalle = razonamiento ? `${linea} razonamiento=${razonamiento}` : linea;
+    this.logger.log(`[runtime] [${correlationId}] tiempos ruta=${ruta} ${detalle}`);
+    this.broadcastEvent("info", "runtime", "runtime.tiempos", `Turno por ${ruta}`, detalle);
+    // La app de Swift ignora este cuadro; lo usa la prueba de calidad cuando mide como Swift.
+    if ((channel === "niki-desktop" || channel === "niki-swift" || channel === "niki-swift-voice") && !res.writableEnded) {
+      try {
+        res.write(toSseData({ niki_tiempos: { ruta, razonamiento: razonamiento ?? null, etapas: medidor.resumen() } }));
+      } catch {
+        /* cliente desconectado */
+      }
+    }
   }
 
   private async emitInitialRuntimeState(res: Response) {
@@ -1561,6 +1698,24 @@ export class RuntimeService implements OnModuleDestroy {
       throw new BadRequestException("choice is required");
     }
 
+    // Aprobaciones de control de la Mac: se resuelven aquí mismo, no en Hermes.
+    if (runId.startsWith(COMPUTER_APPROVAL_RUN_PREFIX)) {
+      const resolved = this.computer.resolveApproval(runId, choice, resolveAll);
+      if (resolveAll) {
+        // `all` también vale para las de Hermes que sigan pendientes.
+        const hermesRuns = new Set(
+          Array.from(this.pendingApprovals.values())
+            .map((a) => a.runId)
+            .filter((id) => !id.startsWith(COMPUTER_APPROVAL_RUN_PREFIX)),
+        );
+        for (const hermesRunId of hermesRuns) {
+          await this.respondToApproval({ runId: hermesRunId, choice, all: true }).catch(() => null);
+        }
+      }
+      if (!resolved) throw new BadRequestException("approval not found or already answered");
+      return { ok: true, approval: { runId, choice, resolved } };
+    }
+
     const response = await fetch(`${runtimeConfig.apiServerUrl}/v1/runs/${runId}/approval`, {
       method: "POST",
       headers: {
@@ -1577,6 +1732,8 @@ export class RuntimeService implements OnModuleDestroy {
     if (!response.ok) {
       throw new BadRequestException(`Hermes approval failed: ${JSON.stringify(payload)}`);
     }
+    // "Todas" desde una tarjeta de Hermes también responde las de la Mac que esperan.
+    if (resolveAll) this.computer.resolveApproval("", choice, true);
 
     // Qué herramienta pedía cada aprobación, antes de que se vacíe la lista: sin esto la
     // señal diría "rechazó algo" en vez de "rechazó un borrado con terminal".

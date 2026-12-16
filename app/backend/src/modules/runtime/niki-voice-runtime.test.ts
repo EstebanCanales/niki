@@ -116,3 +116,29 @@ test("el historial se recorta y el turno actual va último", async () => {
   assert.ok((sent.max_tokens as number) > 0, "hay tope de longitud para que no monologue");
   assert.equal(sent.stream, true);
 });
+
+test("la ruta rápida de texto usa su propio prompt, escrito y con permiso para escalar", async () => {
+  const s = service();
+  let sent: Record<string, unknown> = {};
+  s.setClientForTesting({
+    chat: {
+      completions: {
+        create: async (params: Record<string, unknown>) => {
+          sent = params;
+          return (async function* () {
+            yield { choices: [{ delta: { content: "Un monorepo es…" } }] };
+          })();
+        },
+      },
+    },
+  });
+
+  const parts: string[] = [];
+  for await (const delta of s.streamTexto("¿qué es un monorepo?")) parts.push(delta);
+
+  assert.deepEqual(parts, ["Un monorepo es…"]);
+  const system = (sent.messages as Array<{ role: string; content: string }>)[0].content;
+  assert.match(system, /por escrito/);
+  assert.match(system, /\[\[escalar\]\]/);
+  assert.ok((sent.max_tokens as number) > 220, "en texto se permite más largo que en voz");
+});

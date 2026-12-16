@@ -190,7 +190,11 @@ test("borrar no toca archivos que no escribió este servicio", () => {
 test("escribir un turno nunca lanza, aunque el destino no sirva", () => {
   // El disco lleno o sin permisos no puede romper un turno que el usuario ya dio por
   // terminado: esto corre después de cerrar el stream.
-  const rec = new TurnRecorderService("/proc/no-se-puede-escribir-aca");
+  // Una carpeta "dentro" de un archivo no se puede crear en ningún sistema. Antes era
+  // /proc/..., que en Linux deja colgado a mkdirSync recursivo y la prueba nunca terminaba.
+  const archivo = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "niki-voz-")), "no-es-carpeta");
+  fs.writeFileSync(archivo, "");
+  const rec = new TurnRecorderService(path.join(archivo, "turnos"));
   assert.doesNotThrow(() =>
     rec.record({ sessionId: "y", userId: "e", channel: "voice", input: "hola", reply: "chau", model: "voz" }),
   );

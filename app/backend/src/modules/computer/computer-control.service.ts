@@ -6,6 +6,13 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { RuntimeStateService } from "../common/runtime-state.service";
+import { controlModeFile, readStoredControlMode, writeStoredControlMode } from "./control-mode-store";
+import {
+  HumanApprovalBroker,
+  type HumanApprovalListeners,
+  type HumanApprovalRequest,
+  isTerminalLikeApp,
+} from "./human-approval";
 
 /** Modo de control de la computadora. */
 export type ControlMode = "open" | "guarded" | "locked";
@@ -115,6 +122,30 @@ function num(params: Record<string, unknown>, key: string, fallback: number): nu
   return fallback;
 }
 
+/** Resumen corto y legible de lo que se va a hacer, para la tarjeta de aprobación. */
+export function describeParams(name: string, params: Record<string, unknown>): string {
+  const pick = (k: string) => str(params, k).slice(0, 400);
+  switch (name) {
+    case "shell_exec":
+      return pick("command");
+    case "applescript_run":
+      return pick("script");
+    case "fs_write":
+      return `${pick("path")} (${str(params, "content").length} caracteres)`;
+    case "keyboard_type":
+      return `Escribir en la terminal: ${pick("text")}`;
+    case "keyboard_key":
+      return `Tecla en la terminal: ${[pick("key"), pick("modifiers")].filter(Boolean).join(" + ")}`;
+    default: {
+      const rest = Object.entries(params)
+        .filter(([k]) => k !== "confirm")
+        .map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`)
+        .join(", ");
+      return rest.slice(0, 400) || name;
+    }
+  }
+}
+
 function bool(params: Record<string, unknown>, key: string): boolean {
   return params[key] === true || params[key] === "true";
 }
@@ -132,6 +163,9 @@ export class ComputerControlService {
   private inputHelperReady = false;
 
   private readonly capabilities: Map<string, Capability> = new Map();
+  private readonly approvals = new HumanApprovalBroker(
+    Number(process.env.NIKI_APPROVAL_TIMEOUT_MS ?? "") || 90_000,
+  );
 
   constructor(
     @Inject(RuntimeStateService) private readonly runtimeState: RuntimeStateService,
@@ -140,6 +174,9 @@ export class ComputerControlService {
     if (envMode === "open" || envMode === "guarded" || envMode === "locked") {
       this.mode = envMode;
     }
+    // Lo elegido en la ventana pesa más que el valor por defecto de .env.
+    const stored = readStoredControlMode(controlModeFile(this.backendRoot));
+    if (stored) this.mode = stored;
     this.allowedRoots = [os.homedir(), os.tmpdir(), this.backendRoot].map((p) =>
       path.resolve(p),
     );
@@ -163,7 +200,10 @@ export class ComputerControlService {
   setConfig(input: { mode?: string; allowedRoots?: string[] }) {
     if (input.mode) {
       const m = input.mode.trim().toLowerCase();
-      if (m === "open" || m === "guarded" || m === "locked") this.mode = m;
+      if (m === "open" || m === "guarded" || m === "locked") {
+        this.mode = m;
+        writeStoredControlMode(controlModeFile(this.backendRoot), m);
+      }
     }
     if (Array.isArray(input.allowedRoots) && input.allowedRoots.length > 0) {
       this.allowedRoots = input.allowedRoots
@@ -171,6 +211,24 @@ export class ComputerControlService {
         .map((r) => path.resolve(r));
     }
     return this.getConfig();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Aprobación humana
+  // ---------------------------------------------------------------------------
+
+  /** La capa de runtime se suscribe para mostrar la tarjeta de aprobación en la app. */
+  onApprovalEvents(listeners: HumanApprovalListeners | null) {
+    this.approvals.setListeners(listeners);
+  }
+
+  /** Respuesta de la persona. Devuelve cuántas aprobaciones resolvió. */
+  resolveApproval(runIdOrId: string, choice: string, all = false): number {
+    return this.approvals.resolve(runIdOrId, choice, all);
+  }
+
+  pendingApprovals(): HumanApprovalRequest[] {
+    return this.approvals.list();
   }
 
   capabilitiesList() {
@@ -229,10 +287,26 @@ export class ComputerControlService {
       return { ok: false, error: `unknown capability: ${name}` };
     }
 
-    const gate = this.checkGate(capability, params);
+    const risk = await this.effectiveRisk(capability, params);
+    const gate = this.checkGate(capability, risk);
     if (!gate.ok) {
-      this.audit(ctx, name, capability.risk, "warning", gate.error ?? "blocked");
-      return { ok: false, error: gate.error, requiresConfirmation: gate.requiresConfirmation };
+      this.audit(ctx, name, risk, "warning", gate.error ?? "blocked");
+      return { ok: false, error: gate.error };
+    }
+
+    // En modo guarded lo de alto riesgo espera a una persona. `confirm` en los parámetros
+    // ya no cuenta: lo escribía el modelo, así que el modelo se aprobaba solo.
+    if (this.mode === "guarded" && risk === "high") {
+      const decision = await this.approvals.request(name, describeParams(name, params));
+      if (decision === "deny" || decision === "timeout") {
+        const error =
+          decision === "timeout"
+            ? `'${name}' needs the user's approval and nobody answered in time; ask the user before retrying`
+            : `the user declined '${name}'; do not retry it unless the user asks again`;
+        this.audit(ctx, name, risk, "warning", error);
+        return { ok: false, error, denied: true };
+      }
+      this.audit(ctx, name, risk, "success", `approved by user (${decision})`);
     }
 
     const startedAt = Date.now();
@@ -270,21 +344,42 @@ export class ComputerControlService {
     return result;
   }
 
-  private checkGate(
-    capability: Capability,
-    params: Record<string, unknown>,
-  ): { ok: boolean; error?: string; requiresConfirmation?: boolean } {
-    if (this.mode === "locked" && capability.risk !== "low") {
-      return { ok: false, error: `control mode is 'locked'; only read-only actions allowed` };
-    }
-    if (this.mode === "guarded" && capability.risk === "high" && !bool(params, "confirm")) {
+  private checkGate(capability: Capability, risk: RiskLevel): { ok: boolean; error?: string } {
+    if (this.mode === "locked" && risk !== "low") {
       return {
         ok: false,
-        error: `'${capability.name}' is high-risk; resend with confirm=true (mode: guarded)`,
-        requiresConfirmation: true,
+        error: `control mode is 'locked'; only read-only actions allowed (${capability.name})`,
       };
     }
     return { ok: true };
+  }
+
+  /**
+   * Riesgo real de la llamada. Tipear es inocente en un documento y equivale a ejecutar
+   * comandos si el foco está en una terminal: ahí sube a alto y pide aprobación, porque si
+   * no tipear en Terminal sería la puerta trasera de las aprobaciones del shell.
+   */
+  private async effectiveRisk(
+    capability: Capability,
+    _params: Record<string, unknown>,
+  ): Promise<RiskLevel> {
+    if (capability.risk === "high") return "high";
+    if (capability.name === "keyboard_type" || capability.name === "keyboard_key") {
+      const front = await this.frontmostAppName();
+      if (isTerminalLikeApp(front)) return "high";
+    }
+    return capability.risk;
+  }
+
+  private async frontmostAppName(): Promise<string | null> {
+    if (process.platform !== "darwin") return null;
+    const out = await this.execProcess(
+      "osascript",
+      ["-e", 'tell application "System Events" to get name of first application process whose frontmost is true'],
+      { timeoutMs: 1_500 },
+    );
+    if (out.code !== 0) return null;
+    return out.stdout.trim() || null;
   }
 
   private record(
@@ -475,7 +570,6 @@ export class ComputerControlService {
           command: { type: "string", description: "The shell command to run." },
           cwd: { type: "string", description: "Optional working directory." },
           timeoutMs: { type: "number", description: "Timeout in ms (default 30000)." },
-          confirm: { type: "boolean", description: "Set true to authorize in guarded mode." },
         },
         required: ["command"],
       },
@@ -512,7 +606,6 @@ export class ComputerControlService {
         properties: {
           script: { type: "string", description: "The AppleScript/JXA source." },
           jxa: { type: "boolean", description: "Run as JavaScript for Automation." },
-          confirm: { type: "boolean" },
         },
         required: ["script"],
       },
@@ -771,7 +864,7 @@ export class ComputerControlService {
       risk: "high",
       parameters: {
         type: "object",
-        properties: { name: { type: "string" }, confirm: { type: "boolean" } },
+        properties: { name: { type: "string" } },
         required: ["name"],
       },
       run: async (params) => {
@@ -833,7 +926,6 @@ export class ComputerControlService {
           path: { type: "string" },
           content: { type: "string" },
           append: { type: "boolean" },
-          confirm: { type: "boolean" },
         },
         required: ["path", "content"],
       },

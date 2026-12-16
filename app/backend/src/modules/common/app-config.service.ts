@@ -1,5 +1,7 @@
 import { Injectable } from "@nestjs/common";
 
+import { resolveLocalApiKey } from "../../common/local-api-key";
+
 export type AppConfig = {
   appName: string;
   port: number;
@@ -23,12 +25,10 @@ export class AppConfigService {
     appName: "niki-core-backend",
     port: Number(process.env.PORT ?? "8000"),
     host: (process.env.HOST ?? "127.0.0.1").trim() || "127.0.0.1",
-    internalApiKey: String(
-      process.env.INTERNAL_API_KEY ?? "dev-internal-key",
-    ).trim(),
-    wrapperApiKey: String(
-      process.env.WRAPPER_API_KEY ?? process.env.CLAWBOT_API_KEY ?? "",
-    ).trim(),
+    // Sin valores por defecto públicos: si no hay clave en el entorno se usa la clave
+    // local generada en app/backend/.niki/api-key (ver common/local-api-key.ts).
+    internalApiKey: String(process.env.INTERNAL_API_KEY ?? "").trim() || resolveLocalApiKey(),
+    wrapperApiKey: resolveLocalApiKey(),
     publicBaseUrl: String(
       process.env.PUBLIC_BASE_URL ?? "http://127.0.0.1:8000",
     )

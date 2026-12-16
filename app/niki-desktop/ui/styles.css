@@ -291,3 +291,5 @@ dialog.settings { width: min(560px, calc(100vw - 32px)); max-width: none; paddin
 .stage::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 
 [hidden] { display: none !important; }
+.msg .actions .pensar-mas { color: var(--accent); }
+.msg.a-fondo { padding-top: 6px; border-top: 1px dashed var(--line); }

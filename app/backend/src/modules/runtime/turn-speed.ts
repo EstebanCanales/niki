@@ -54,11 +54,17 @@ const PIDE_ACCION = [
   /\b(repo|commit|branch|pull request|deploy|terminal|comando|script|servidor|backend|frontend|base de datos)\b/i,
 ].map(patron);
 
-/** Señales de que, aunque sea corto, el turno pide pensar varios pasos. */
+/** Señales de que el turno pide pensar con calma: planear, comparar, diseñar. */
 const PIDE_PENSAR = [
-  /\b(paso a paso|planea|planific[aá]|plan de|compar[aá]|compara|por qu[eé]|explic[aá]|explica|demostr[aá]|demuestra|resolv[eé]|resuelve|calcul[aá]|calcula|optimiz[aá]|optimiza|diseñ[aá]|diseña|estrategia)\b/i,
+  // Raíces de verbo con cualquier terminación: "comparame", "planeemos", "analizalo".
+  // Sin "planeta", "te comparto" ni "el diseño": esos son charla.
+  /\b(plane(?:[aá]|ame|alo|emos|ar|o)|planific\p{L}*|compar(?:[aá]|ame|alo|emos|ar|ando|aci[oó]n)|analiz\p{L}*|an[aá]lisis|demostr\p{L}*|demuestr\p{L}*|optimiz\p{L}*|diseñ(?:[aá]|ame|alo|emos|ar))\b/iu,
+  /\b(paso a paso|plan de|an[aá]lisis|estrategia|arquitectura|pros y contras|ventajas y desventajas|deber[ií]a elegir|qu[eé] me conviene|cu[aá]l me conviene)\b/i,
   /\b(y despu[eé]s|y luego|primero .* despu[eé]s)\b/i,
 ].map(patron);
+
+/** Un pedido así de largo suele traer varias partes; se piensa con calma. */
+const LARGO_PARA_PENSAR = 600;
 
 export type RutaTurno = "rapida" | "agente";
 
@@ -72,9 +78,12 @@ export type DatosRuta = {
   rapidaDisponible: boolean;
   /** El chequeo de herramientas que ya usa la voz. */
   pideHerramientas: boolean;
+  /** "Pensar más" en la ventana: siempre el agente completo. */
+  pensarMas?: boolean;
 };
 
 export function elegirRuta(datos: DatosRuta): RutaTurno {
+  if (datos.pensarMas) return "agente";
   if (!CANALES_TEXTO.has(datos.channel)) return "agente";
   if (datos.rapidaPermitida === false || !datos.rapidaDisponible) return "agente";
   if (datos.conImagen || datos.pideHerramientas) return "agente";
@@ -83,16 +92,30 @@ export function elegirRuta(datos: DatosRuta): RutaTurno {
   if (texto.split("\n").length > 3) return "agente";
   if (NECESITA_DATOS.some((p) => p.test(texto))) return "agente";
   if (PIDE_ACCION.some((p) => p.test(texto))) return "agente";
+  // Planear, comparar o analizar sale mejor con el agente pensando a fondo.
+  if (PIDE_PENSAR.some((p) => p.test(texto))) return "agente";
   return "rapida";
 }
 
+export type Esfuerzo = "low" | "high";
+
 /**
  * Esfuerzo de razonamiento para un turno que va al agente. `undefined` deja el de
- * config.yaml. Solo se baja; nunca se sube por encima de lo configurado.
+ * config.yaml. Baja para lo corto de un paso, sube para planear, comparar o diseñar y
+ * para pedidos largos. En voz nunca sube: hablando, esperar es peor que una respuesta
+ * un poco menos pensada. "Pensar más" lo pide la ventana a mano y siempre sube.
  */
-export function esfuerzoParaTurno(input: string, pideHerramientas: boolean): "low" | undefined {
+export function esfuerzoParaTurno(
+  input: string,
+  pideHerramientas: boolean,
+  opciones: { channel?: string; pensarMas?: boolean } = {},
+): Esfuerzo | undefined {
   const texto = input.trim();
-  if (!texto || texto.length > MAX_ESFUERZO_BAJO) return undefined;
+  if (opciones.pensarMas) return "high";
+  if (!texto) return undefined;
+  const voz = opciones.channel === "niki-voice";
+  if (!voz && (texto.length > LARGO_PARA_PENSAR || PIDE_PENSAR.some((p) => p.test(texto)))) return "high";
+  if (texto.length > MAX_ESFUERZO_BAJO) return undefined;
   if (pideHerramientas) return undefined;
   if (PIDE_ACCION.some((p) => p.test(texto))) return undefined;
   if (PIDE_PENSAR.some((p) => p.test(texto))) return undefined;
@@ -138,4 +161,32 @@ export class MedidorTurno {
   linea(): string {
     return this.marcas.map(([nombre, ms]) => `${nombre}=${ms}ms`).join(" ");
   }
+}
+
+/**
+ * Lo poco que la ruta rápida sabe de él: cómo se llama y cómo le gusta que le hablen.
+ * A propósito no lleva la memoria ni las tareas: esas preguntas van al agente, y lo que
+ * sale hacia el modelo rápido se queda en lo mínimo.
+ */
+export function pistaPersonal(
+  contextJson: string | undefined,
+  perfil?: { assistantName?: string; tone?: string; brevity?: string } | null,
+): string {
+  let nombre = "";
+  try {
+    const ctx = JSON.parse(contextJson || "{}") as { user?: { displayName?: unknown } };
+    if (typeof ctx.user?.displayName === "string") nombre = ctx.user.displayName.trim().slice(0, 40);
+    // El nombre de demo de versiones viejas no es él: mejor ningún nombre que ese.
+    if (/^niki operator$/i.test(nombre)) nombre = "";
+  } catch {
+    /* sin contexto, sin nombre */
+  }
+  const partes: string[] = [];
+  if (perfil?.assistantName && perfil.assistantName.trim() && perfil.assistantName.trim() !== "Niki") {
+    partes.push(`Tu nombre es ${perfil.assistantName.trim().slice(0, 30)}.`);
+  }
+  if (nombre) partes.push(`Le estás hablando a ${nombre}; usá su nombre cuando quede natural, no en cada respuesta.`);
+  if (perfil?.tone === "direct") partes.push("Le gusta que vayas al grano.");
+  if (perfil?.brevity === "detailed") partes.push("Si la pregunta lo pide, podés explayarte un poco más.");
+  return partes.join(" ");
 }

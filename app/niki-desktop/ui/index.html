@@ -102,7 +102,7 @@
 
           <section>
             <h3>Modelo principal</h3>
-            <p class="hint">El que usa Niki para pensar y actuar. La voz rápida sigue con su propio modelo.</p>
+            <p class="hint">El que usa Niki para pensar y actuar. Las preguntas simples y la voz usan el modelo rápido, más abajo.</p>
             <div class="field-row">
               <label>Proveedor
                 <select id="set-provider"></select>
@@ -134,6 +134,19 @@
             <h3>Velocidad</h3>
             <label class="switch"><input type="checkbox" id="set-rapida" /> <span>Contestar al toque las preguntas simples</span></label>
             <p class="field-note">Las preguntas de charla o de conocimiento general las contesta un modelo rápido. Si necesita tu Mac, tu memoria o internet, pasa sola al agente.</p>
+            <div class="field-row">
+              <label>Modelo rápido
+                <input id="set-fast-model" type="text" list="fast-models" autocomplete="off" spellcheck="false" />
+              </label>
+              <datalist id="fast-models">
+                <option value="llama-3.3-70b-versatile">Mejor respuesta</option>
+                <option value="llama-3.1-8b-instant">Más rápido</option>
+              </datalist>
+            </div>
+            <div class="field-actions">
+              <span class="field-note" id="set-fast-model-note"></span>
+              <button type="button" class="btn" id="set-fast-model-save">Guardar modelo rápido</button>
+            </div>
           </section>
 
           <section>

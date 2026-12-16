@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { elegirRuta, esEscalada, esfuerzoParaTurno, MedidorTurno, type DatosRuta } from "./turn-speed";
+import { elegirRuta, esEscalada, esfuerzoParaTurno, MedidorTurno, pistaPersonal, type DatosRuta } from "./turn-speed";
 
 const base: DatosRuta = {
   channel: "niki-desktop",
@@ -57,8 +57,7 @@ test("el razonamiento baja solo en turnos cortos de un paso", () => {
   assert.equal(esfuerzoParaTurno("abrí Spotify", true), undefined);
   assert.equal(esfuerzoParaTurno("revisá el repo de niki", false), undefined);
   assert.equal(esfuerzoParaTurno("arreglá el `README`", false), undefined);
-  assert.equal(esfuerzoParaTurno("explicame paso a paso cómo funciona un compilador", false), undefined);
-  assert.equal(esfuerzoParaTurno("compará Rust y Go", false), undefined);
+  assert.equal(esfuerzoParaTurno("¿por qué falla esto?", false), "low");
   assert.equal(esfuerzoParaTurno("a".repeat(200), false), undefined);
   assert.equal(esfuerzoParaTurno("   ", false), undefined);
 });
@@ -85,4 +84,40 @@ test("el medidor guarda cada etapa una sola vez, desde el inicio del turno", () 
   medidor.marcar("total");
   assert.deepEqual(medidor.resumen(), { contexto: 40, primer_token: 300, total: 900 });
   assert.equal(medidor.linea(), "contexto=40ms primer_token=300ms total=900ms");
+});
+
+test("planear, comparar o pedidos largos piden razonamiento alto, salvo en voz", () => {
+  assert.equal(esfuerzoParaTurno("explicame paso a paso cómo funciona un compilador", false), "high");
+  assert.equal(esfuerzoParaTurno("compará Rust y Go para el backend", false), "high");
+  assert.equal(esfuerzoParaTurno("planeá la semana de estudio del TOEIC", false), "high");
+  assert.equal(esfuerzoParaTurno("x ".repeat(400), false), "high");
+  assert.equal(esfuerzoParaTurno("compará Rust y Go", false, { channel: "niki-voice" }), undefined);
+});
+
+test("Pensar más siempre va al agente con razonamiento alto", () => {
+  assert.equal(esfuerzoParaTurno("hola", false, { pensarMas: true }), "high");
+  assert.equal(esfuerzoParaTurno("hola", false, { channel: "niki-voice", pensarMas: true }), "high");
+  assert.equal(ruta("¿Qué es un monorepo?", { pensarMas: true }), "agente");
+});
+
+test("la pista personal lleva el nombre y el tono, nada más", () => {
+  const ctx = JSON.stringify({ user: { displayName: "Esteban", email: "x@y" }, durableMemory: ["secreto"] });
+  const pista = pistaPersonal(ctx, { assistantName: "Niki", tone: "direct", brevity: "concise" });
+  assert.match(pista, /Esteban/);
+  assert.match(pista, /al grano/);
+  assert.doesNotMatch(pista, /secreto|x@y/);
+  assert.equal(pistaPersonal("no es json", null), "");
+  assert.equal(pistaPersonal(undefined, undefined), "");
+  assert.doesNotMatch(pistaPersonal(JSON.stringify({ user: { displayName: "Niki Operator" } }), null), /Operator/);
+});
+
+test("planear, comparar o analizar va al agente con razonamiento alto", () => {
+  const base = { channel: "niki-desktop", rapidaDisponible: true, rapidaPermitida: true, pideHerramientas: false, conImagen: false };
+  for (const input of ["comparame Postgres y SQLite para una app chica", "planeemos la semana", "analizalo con calma", "¿qué me conviene, Rust o Go?"]) {
+    assert.equal(elegirRuta({ ...base, input }), "agente", input);
+    assert.equal(esfuerzoParaTurno(input, false, { channel: "niki-desktop" }), "high", input);
+  }
+  for (const input of ["contame del planeta Marte", "te comparto algo lindo", "me encanta el diseño de esa app", "gracias crack"]) {
+    assert.equal(elegirRuta({ ...base, input }), "rapida", input);
+  }
 });

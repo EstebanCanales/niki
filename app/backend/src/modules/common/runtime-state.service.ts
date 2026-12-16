@@ -41,7 +41,8 @@ export class RuntimeStateService {
       {
         id: "user-demo",
         email: "operator@niki.com",
-        displayName: "Niki Operator",
+        // Antes decía "Niki Operator", y el agente y la ruta rápida recibían ese nombre.
+        displayName: process.env.NIKI_USER_NAME?.trim() || "Esteban",
         roles: ["customer", "operator"],
         jurisdiction: "CR",
         accountStatus: "active",

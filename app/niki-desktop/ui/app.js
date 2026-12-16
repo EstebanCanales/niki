@@ -4,6 +4,7 @@ import { SpeechChunker, speakable } from "./speech.js";
 import { ConversationStore, relativeTime } from "./conversations.js";
 import { VoiceRecorder, micErrorMessage } from "./recorder.js";
 import { FramePainter, describirTiempos } from "./timing.js";
+import { cuerpoTurno } from "./turno.js";
 
 const $ = (id) => document.getElementById(id);
 const app = document.querySelector(".app");
@@ -40,6 +41,9 @@ const ui = {
   setVoice: $("set-voice"),
   setAutosend: $("set-autosend"),
   setRapida: $("set-rapida"),
+  setFastModel: $("set-fast-model"),
+  setFastModelNote: $("set-fast-model-note"),
+  setFastModelSave: $("set-fast-model-save"),
   setKey: $("set-key"),
   setClearHistory: $("set-clear-history"),
 };
@@ -288,17 +292,26 @@ const STATUS_CHIPS = {
   sin_acciones: ["No pudo hacerlo", "bad"],
 };
 
-async function send(text) {
+/**
+ * Manda una pregunta. Con `pensarMas` es el botón "Pensar más" de una respuesta: la misma
+ * pregunta otra vez, por el agente completo y con razonamiento alto. No se agrega otra
+ * burbuja ni otra pregunta al historial; la respuesta nueva queda debajo de la anterior.
+ */
+async function send(text, { pensarMas = false } = {}) {
   text = text.trim();
   if (!text || state.busy) return;
   state.busy = true;
-  ui.input.value = "";
-  autosize();
   toggleBusy(true);
-  addMessage("user", text);
-  state.history.push({ role: "user", content: text });
+  if (!pensarMas) {
+    ui.input.value = "";
+    autosize();
+    addMessage("user", text);
+    state.history.push({ role: "user", content: text });
+  }
 
   const { li, bubble } = addMessage("niki");
+  li.dataset.pregunta = text;
+  if (pensarMas) li.classList.add("a-fondo");
   bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
   setOrb("thinking");
 
@@ -321,13 +334,15 @@ async function send(text) {
     const res = await fetch(`${state.baseUrl}/chat/stream`, {
       method: "POST",
       headers: headers({ "Content-Type": "application/json" }),
-      body: JSON.stringify({
-        sessionId: state.sessionId,
-        channel: "niki-desktop",
-        input: text,
-        messages: state.history,
-        rapida: state.rapida,
-      }),
+      body: JSON.stringify(
+        cuerpoTurno({
+          sessionId: state.sessionId,
+          texto: text,
+          historial: state.history,
+          rapida: state.rapida,
+          pensarMas,
+        }),
+      ),
       signal: state.abort.signal,
     });
     if (res.status === 401) throw new KeyError();
@@ -379,7 +394,7 @@ async function send(text) {
     const visible = raw.replace(STATUS_RE, "").trim();
     if (!visible) throw new Error("Niki no recibió texto de respuesta.");
     state.history.push({ role: "assistant", content: visible });
-    finishMessage(li, visible, raw, started, firstToken, tiempos);
+    finishMessage(li, visible, raw, started, firstToken, tiempos, { pensarMas });
     saveConversation();
   } catch (error) {
     pintar.cancelar();
@@ -406,9 +421,16 @@ async function send(text) {
   }
 }
 
-function finishMessage(li, visible, raw, started, firstToken, tiempos) {
+function finishMessage(li, visible, raw, started, firstToken, tiempos, { pensarMas = false } = {}) {
   const extras = document.createElement("div");
   extras.className = "tools";
+  if (pensarMas) {
+    const chip = document.createElement("span");
+    chip.className = "chip ok";
+    chip.textContent = "Pensado a fondo";
+    chip.title = "La rehizo el agente completo con razonamiento alto.";
+    extras.append(chip);
+  }
   for (const [, code] of raw.matchAll(STATUS_RE)) {
     const [label, tone] = STATUS_CHIPS[code] || [code, ""];
     const chip = document.createElement("span");
@@ -449,6 +471,19 @@ function finishMessage(li, visible, raw, started, firstToken, tiempos) {
     for (const chunk of [...c.push(speakable(visible)), ...c.finish()]) s.say(chunk);
   });
   actions.append(copy, speak);
+  const pregunta = li.dataset.pregunta;
+  if (pregunta && !pensarMas) {
+    const pensar = document.createElement("button");
+    pensar.className = "pensar-mas";
+    pensar.textContent = "Pensar más";
+    pensar.title = "Rehacer esta respuesta con el agente completo, pensando más a fondo.";
+    pensar.addEventListener("click", () => {
+      if (state.busy) return;
+      pensar.remove();
+      send(pregunta, { pensarMas: true });
+    });
+    actions.append(pensar);
+  }
   li.append(extras, actions);
 }
 
@@ -871,7 +906,21 @@ async function openSettings() {
   ui.setModelNote.textContent = "Cargando…";
   ui.setModeNote.textContent = "";
   if (!ui.settings.open) ui.settings.showModal();
-  const [prov, comp] = await Promise.allSettled([api("/agent/providers"), api("/computer/config")]);
+  ui.setFastModelNote.textContent = "";
+  const [prov, comp, rapido] = await Promise.allSettled([
+    api("/agent/providers"),
+    api("/computer/config"),
+    api("/agent/fast-model"),
+  ]);
+
+  if (rapido.status === "fulfilled") {
+    ui.setFastModel.value = rapido.value.model || "";
+    ui.setFastModelNote.textContent = rapido.value.enabled
+      ? ""
+      : "Falta la clave de Groq en .env: sin ella todo va al agente.";
+  } else {
+    ui.setFastModelNote.textContent = rapido.reason?.message || "No pude leer el modelo rápido.";
+  }
 
   if (prov.status === "fulfilled") {
     providers = prov.value.providers || [];
@@ -922,6 +971,24 @@ ui.setModelSave.addEventListener("click", async () => {
     ui.setModelNote.textContent = error.message;
   } finally {
     ui.setModelSave.disabled = false;
+  }
+});
+
+ui.setFastModelSave.addEventListener("click", async () => {
+  const model = ui.setFastModel.value.trim();
+  if (!model) {
+    ui.setFastModelNote.textContent = "Escribí el nombre del modelo de Groq.";
+    return;
+  }
+  ui.setFastModelSave.disabled = true;
+  ui.setFastModelNote.textContent = "Guardando…";
+  try {
+    const res = await api("/agent/fast-model", { method: "PUT", body: { model } });
+    ui.setFastModelNote.textContent = `Listo: ${res.model}.`;
+  } catch (error) {
+    ui.setFastModelNote.textContent = error.message;
+  } finally {
+    ui.setFastModelSave.disabled = false;
   }
 });
 

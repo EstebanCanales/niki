@@ -24,6 +24,11 @@ export type ChatRequestDto = {
    * pregunta sea simple. Sin el campo, la ruta rápida queda prendida.
    */
   rapida?: boolean;
+  /**
+   * "Pensar más" en la ventana: la misma pregunta otra vez, por el agente completo y con
+   * razonamiento alto, para revisar la respuesta anterior.
+   */
+  pensarMas?: boolean;
 };
 
 export type RuntimeCapabilityStateDto = "hidden" | "disabled" | "flagged" | "beta" | "ready";

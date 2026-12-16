@@ -1,5 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import Groq from "groq-sdk";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import * as path from "node:path";
 
 /**
  * Runtime conversacional de Niki para el canal de voz.
@@ -32,7 +34,18 @@ type GroqLikeClient = {
 };
 
 /** Rápido y suficientemente bueno para conversar. ~300ms hasta el primer token. */
-const VOICE_MODEL = "llama-3.3-70b-versatile";
+export const MODELO_RAPIDO_POR_DEFECTO = "llama-3.3-70b-versatile";
+
+/** Un id de modelo de Groq: letras, números y `/ . : _ -`. Nada que parezca otra cosa. */
+const ID_MODELO = /^[A-Za-z0-9][A-Za-z0-9/._:-]{0,79}$/;
+
+/** Dónde queda guardado el modelo rápido elegido en Ajustes. */
+export function archivoModeloRapido(): string {
+  return (
+    process.env.NIKI_FAST_MODEL_FILE?.trim() ||
+    path.join(path.resolve(__dirname, "..", "..", ".."), ".niki", "fast-model")
+  );
+}
 
 /**
  * Tope de generación. Niki llegó a monologar 57 segundos seguidos: en voz, largo no es
@@ -50,6 +63,7 @@ const VOICE_SYSTEM_PROMPT = [
   "Escribí los números y símbolos como se dicen ('veinte por ciento', no '20%').",
   "Si no sabés algo, decilo en una frase. No inventes datos ni finjas haber hecho algo.",
   "Hablás español rioplatense, natural y sin solemnidad.",
+  "Sos alegre y cálida, con un toque de humor cuando el momento da, pero primero la respuesta. Si él está apurado o algo salió mal, nada de chistes.",
 ].join(" ");
 
 /** Para texto se permite más largo que en voz: se puede hojear. */
@@ -68,6 +82,7 @@ const TEXT_SYSTEM_PROMPT = [
   "Si para contestar bien hace falta algo de eso, o te piden hacer una acción, respondé exactamente [[escalar]] y nada más.",
   "Si no sabés algo, decilo en una frase. No inventes datos ni finjas haber hecho algo.",
   "Hablás español rioplatense, natural y sin solemnidad.",
+  "Sos alegre y cálida, con un toque de humor cuando el momento da, pero primero la respuesta. Si él está apurado o algo salió mal, nada de chistes.",
 ].join(" ");
 
 export type VoiceTurnMessage = { role: "user" | "assistant"; content: string };
@@ -94,6 +109,42 @@ export class NikiVoiceRuntimeService {
   private readonly logger = new Logger(NikiVoiceRuntimeService.name);
   private client: GroqLikeClient | null = null;
   private overrideClient: GroqLikeClient | null = null;
+  private modelo = this.modeloInicial();
+
+  private modeloInicial(): string {
+    try {
+      const guardado = readFileSync(archivoModeloRapido(), "utf8").trim();
+      if (ID_MODELO.test(guardado)) return guardado;
+    } catch {
+      /* todavía no se eligió ninguno */
+    }
+    const env = String(process.env.NIKI_FAST_MODEL ?? "").trim();
+    return ID_MODELO.test(env) ? env : MODELO_RAPIDO_POR_DEFECTO;
+  }
+
+  /** El modelo que contesta la ruta rápida, de voz y de texto. */
+  modeloRapido(): string {
+    return this.modelo;
+  }
+
+  /**
+   * Cambia el modelo rápido y lo guarda para el próximo arranque. Devuelve false si el id
+   * no tiene forma de modelo. No se prueba contra Groq acá: si el id no existe, el turno
+   * falla antes de escribir y cae solo al agente, así que el error no deja a Niki muda.
+   */
+  cambiarModeloRapido(id: string): boolean {
+    const modelo = String(id ?? "").trim();
+    if (!ID_MODELO.test(modelo)) return false;
+    this.modelo = modelo;
+    try {
+      const archivo = archivoModeloRapido();
+      mkdirSync(path.dirname(archivo), { recursive: true, mode: 0o700 });
+      writeFileSync(archivo, `${modelo}\n`, { mode: 0o600 });
+    } catch (error) {
+      this.logger.warn(`[rapida] no se pudo guardar el modelo rápido: ${String(error)}`);
+    }
+    return true;
+  }
 
   /** Solo para tests: inyecta un cliente Groq falso/determinista. */
   setClientForTesting(client: GroqLikeClient | null) {
@@ -169,7 +220,7 @@ export class NikiVoiceRuntimeService {
     let chars = 0;
 
     const stream = await this.getClient().chat.completions.create({
-      model: VOICE_MODEL,
+      model: this.modelo,
       messages,
       max_tokens: maxTokens,
       temperature: 0.6,

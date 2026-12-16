@@ -25,6 +25,10 @@ Lo que hace hoy:
   memoria ni internet) las contesta un modelo rápido y se marcan "Respuesta rápida". Si
   el modelo rápido ve que no puede, pasa solo al agente. Se apaga en Ajustes > Velocidad.
   Al pasar el mouse por el tiempo de una respuesta se ve cuánto tardó cada etapa.
+  En Ajustes > Velocidad también se elige el modelo rápido de Groq (más calidad o más velocidad). Los pedidos
+  de planear, comparar o analizar no van por la ruta rápida: van al agente pensando a fondo.
+- Pensar más: cada respuesta tiene un botón que la rehace con el agente completo y
+  razonamiento alto. La respuesta nueva queda abajo, marcada "Pensado a fondo".
 - Estado del backend y del modelo arriba; si falta la clave, la pide.
 - Atajos: Enter envía, Shift+Enter salto de línea, Esc detiene o cancela, ⌘N conversación
   nueva, ⌘K historial, ⌘, ajustes, ⌥ Espacio (mantener) para hablar.

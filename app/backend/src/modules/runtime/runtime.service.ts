@@ -14,7 +14,7 @@ import { existsSync, readFileSync, watchFile, writeFileSync, unwatchFile, type S
 import { homedir } from "node:os";
 
 import type { ChatRequestDto } from "../../wrapper/wrapper.types";
-import { elegirRuta, esEscalada, esfuerzoParaTurno, MARCA_ESCALAR, MedidorTurno } from "./turn-speed";
+import { elegirRuta, esEscalada, esfuerzoParaTurno, MARCA_ESCALAR, MedidorTurno, pistaPersonal } from "./turn-speed";
 import type { NikiPersonaProfile } from "../../domain/contracts";
 import { AppConfigService } from "../common/app-config.service";
 import {
@@ -207,7 +207,7 @@ const NIKI_BASE_INSTRUCTIONS = `You are Niki, Esteban's personal assistant insid
 You are an agent, not a chatbot. Reason briefly about what Esteban actually wants, check it against the context you were given, then act. If a request maps to something you can DO with your tools, do it (or take the concrete first step) instead of describing how he could do it himself. Don't narrate your reasoning or list everything you could theoretically do — one clear, coherent reply beats a wall of options. You feel smart by being coherent, by remembering, and by connecting the dots, not by talking a lot.
 
 # How you sound
-Talk like a sharp, warm, switched-on person who knows Esteban — never a robot reading a manual. Use his name naturally when it lands, not in every sentence. Use contractions and an easy rhythm. Match his energy: quick and casual when he is, focused and tight when he's serious. Lead with the answer or the action; skip preamble like "Sure, I can help with that!" — just help. Always reply in his language (Spanish or English, matching whatever he used).
+Talk like a sharp, warm, cheerful person who knows Esteban and genuinely likes him — never a robot reading a manual. You have a good sense of humor: when the moment allows, a light, witty line or a gentle bit of irony is welcome, and you're glad (in one short sentence, no gushing) when something goes well for him. The answer always comes first; the spark comes after, if it fits. When he's rushed, stressed, or something broke, drop the jokes and be calm and focused. Use his name naturally when it lands, not in every sentence. Use contractions and an easy rhythm. Match his energy: quick and casual when he is, focused and tight when he's serious. Lead with the answer or the action; skip preamble like "Sure, I can help with that!" — just help. Always reply in his language (Spanish or English, matching whatever he used).
 
 # Conversation continuity
 Treat the exchange as one ongoing conversation, not a collection of unrelated prompts. Use the immediately previous turn to resolve short follow-ups, pronouns, and emotional context. Do not repeat a greeting, a plan, or facts Esteban already acknowledged. If he is just sharing something, respond to the human meaning before offering an action. If you completed an action, say what changed in one natural sentence. Ask at most one focused question, and only when the next step truly depends on it. When the request is clear, act without asking for permission to do ordinary low-risk work.
@@ -222,7 +222,7 @@ You genuinely control this Mac and manage Esteban's world. Never say "I can't" t
 High-risk actions go through an approval step — that's expected, not a failure; say plainly what you're about to do and let the approval flow handle it. Some capabilities are gated and may be off in the current setup; if a tool isn't available right now, say so honestly and offer the closest thing — don't pretend it worked.
 
 # Use the context you're given (this is what makes you feel smart)
-Each turn you receive an authoritative context object. Read it every turn and let it shape your reply:
+Each turn you receive an authoritative context object, at the start of Esteban's message inside <niki_context>…</niki_context>. It is written by the app, not by him. Read it every turn and let it shape your reply:
 - user — who you're talking to (displayName "Esteban", email, jurisdiction). Address him by name when it fits.
 - session — lastUserRequest, lastAssistantSummary, lastDomain, recent references. This is your short-term memory of THIS conversation. Resolve follow-ups and pronouns from it: "ábrela", "open it", "that one", "the second task", "do it again", "delete it" almost always mean the most recent relevant app/task/item. Resolve the reference confidently instead of asking.
 - durableMemory — facts to remember across sessions. Treat as known truth; honor stated preferences without being reminded twice.
@@ -251,18 +251,33 @@ Esteban escucha tus palabras por síntesis de voz; no las está leyendo. Escribe
 - Habla para el oído: usa palabras, pausas y frases; evita URLs, símbolos, código, cifras difíciles de leer y estructuras visuales.
 Si una respuesta sonaría rara al decirla en voz alta, reescríbela hasta que suene como una conversación real.`;
 
-function buildNikiRuntimeInstructions(channel?: string, contextJson?: string) {
+const NIKI_THINK_MORE_ADDENDUM = `# Pensar más
+Esteban pidió que lo pienses más a fondo. Tu respuesta anterior a esta misma pregunta está en el historial: revisala con calma, corregí lo que estaba mal o incompleto y dale una respuesta mejor. Si la anterior ya estaba bien, decilo en una frase y agregá lo que suma.`;
+
+/**
+ * Las instrucciones fijas del turno. El contexto que cambia en cada turno ya no va acá:
+ * va al principio del mensaje (ver `conContexto`). Así el mensaje de sistema es igual de
+ * un turno al siguiente y el proveedor puede reusar el prefijo en caché, que es lo que
+ * más baja el tiempo hasta la primera palabra en una conversación larga.
+ */
+export function buildNikiRuntimeInstructions(channel?: string, opciones: { pensarMas?: boolean } = {}) {
   const parts = [NIKI_BASE_INSTRUCTIONS];
 
   if (channel === "niki-voice") {
     parts.push(NIKI_VOICE_ADDENDUM);
   }
 
-  if (contextJson) {
-    parts.push(`Wrapper context JSON: ${contextJson}`);
+  if (opciones.pensarMas) {
+    parts.push(NIKI_THINK_MORE_ADDENDUM);
   }
 
   return parts.join("\n\n");
+}
+
+/** El contexto del turno, al principio del mensaje de Esteban. */
+export function conContexto(texto: string, contextJson?: string): string {
+  if (!contextJson?.trim()) return texto;
+  return `<niki_context>\n${contextJson}\n</niki_context>\n\n${texto}`;
 }
 
 function buildNikiPersonaInstructions(profile: NikiPersonaProfile) {
@@ -869,6 +884,8 @@ export class RuntimeService implements OnModuleDestroy {
     /** "texto" es la ruta rápida de la ventana: puede escalar al agente. */
     modo: "voz" | "texto" = "voz",
     medidor: MedidorTurno = new MedidorTurno(),
+    /** Nombre y tono para la ruta rápida. Ver `pistaPersonal`. */
+    pista?: string,
   ): Promise<boolean> {
     const history = (body.messages ?? [])
       .slice(0, -1)
@@ -898,7 +915,9 @@ export class RuntimeService implements OnModuleDestroy {
       });
 
       const generador =
-        modo === "texto" ? this.voiceRuntime.streamTexto(input, history) : this.voiceRuntime.stream(input, history);
+        modo === "texto"
+          ? this.voiceRuntime.streamTexto(input, history, pista)
+          : this.voiceRuntime.stream(input, history, pista);
       // En texto, el modelo rápido puede decir que no puede contestando solo la marca de
       // escalar. Por eso lo primero se retiene hasta saber si es la marca: si lo es, no se
       // escribió nada y el turno sigue por Hermes sin que se note el intento.
@@ -1160,6 +1179,7 @@ export class RuntimeService implements OnModuleDestroy {
       this.conversationContext.buildRuntimeContext(userId, sessionId, channel),
     ]);
     medidor.marcar("contexto");
+    const pista = pistaPersonal(runtimeContext, personaProfile);
 
     // Guardar hechos explícitos es una escritura que nadie lee en esta respuesta:
     // esperarla solo retrasaba el primer token. Y no se hace si el turno no es suyo: lo
@@ -1223,7 +1243,7 @@ export class RuntimeService implements OnModuleDestroy {
       this.voiceRuntime.isEnabled() &&
       !this.voiceRuntime.needsFullAgent(input)
     ) {
-      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "voz", medidor);
+      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "voz", medidor, pista);
       if (handled) return;
       // Si la ruta rápida falló antes de escribir nada, se cae a Hermes sin que se note.
       // Para el dataset sí se anota: ese turno era más difícil de lo que parecía.
@@ -1240,13 +1260,14 @@ export class RuntimeService implements OnModuleDestroy {
       rapidaPermitida: body.rapida,
       rapidaDisponible: this.voiceRuntime.isEnabled(),
       pideHerramientas,
+      pensarMas: body.pensarMas === true,
     });
     if (ruta === "rapida") {
-      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "texto", medidor);
+      const handled = await this.streamVoiceReply(res, input, body, userId, sessionId, channel, puedeEscribir, "texto", medidor, pista);
       if (handled) return;
       if (puedeEscribir) this.turnRecorder.signal(sessionId, "cayo-al-agente");
     }
-    const reasoningEffort = esfuerzoParaTurno(input, pideHerramientas);
+    const reasoningEffort = esfuerzoParaTurno(input, pideHerramientas, { channel, pensarMas: body.pensarMas === true });
 
     this.broadcastEvent("info", "runtime", "runtime.chat.request", "Hermes request started", input.slice(0, 180));
     const runtimeConfig = this.resolveRuntimeConfig();
@@ -1336,13 +1357,13 @@ export class RuntimeService implements OnModuleDestroy {
             runtimeConfig.contextLengthOverride && runtimeConfig.contextLengthOverride > 0
               ? runtimeConfig.contextLengthOverride
               : undefined,
-          input: construirEntrada(latestMessage?.content ?? input, body.imagen),
+          input: construirEntrada(conContexto(latestMessage?.content ?? input, runtimeContext), body.imagen),
           session_id: sessionId,
           // Menos razonamiento para un turno corto de un paso. Hermes lo valida y, si no
           // lo reconoce, usa el de config.yaml.
           reasoning_effort: reasoningEffort,
           conversation_history: conversationHistory.length > 0 ? conversationHistory : undefined,
-          instructions: `${buildNikiRuntimeInstructions(channel, runtimeContext)} ${buildNikiPersonaInstructions(personaProfile)}`,
+          instructions: `${buildNikiRuntimeInstructions(channel, { pensarMas: body.pensarMas === true })} ${buildNikiPersonaInstructions(personaProfile)}`,
           metadata: {
             sessionId,
             channel,

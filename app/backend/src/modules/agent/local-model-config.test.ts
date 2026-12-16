@@ -3,12 +3,26 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-test("Hermes usa Llama 3.2 local y liviano para pruebas", () => {
-  const config = fs.readFileSync(path.resolve(process.cwd(), "agent-home/config.yaml"), "utf8");
+/** La config sin comentarios, para que un ejemplo comentado no haga pasar la prueba. */
+function configSinComentarios(): string {
+  return fs
+    .readFileSync(path.resolve(process.cwd(), "agent-home/config.yaml"), "utf8")
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+}
 
-  assert.match(config, /default:\s*llama3\.2:3b/);
-  assert.match(config, /provider:\s*custom/);
-  assert.match(config, /base_url:\s*http:\/\/127\.0\.0\.1:11434\/v1/);
-  assert.match(config, /context_length:\s*131072/);
-  assert.match(config, /api_server:\s*\[\]/);
+test("el agente principal usa un modelo capaz de usar herramientas, no el de pruebas", () => {
+  const config = configSinComentarios();
+  const model = config.match(/^model:\n((?:[ \t]+.*\n)+)/m)?.[1] ?? "";
+  assert.match(model, /default:\s*\S+/);
+  assert.doesNotMatch(model, /llama3\.2:3b/);
+  assert.match(model, /provider:\s*openai-codex/);
+});
+
+test("el agente de la app tiene herramientas", () => {
+  const config = configSinComentarios();
+  const apiServer = config.match(/api_server:\s*\n((?:[ \t]*-.*\n)+)/)?.[1] ?? "";
+  assert.match(apiServer, /-\s*terminal/);
+  assert.match(apiServer, /-\s*file/);
 });

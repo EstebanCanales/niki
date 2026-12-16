@@ -1,12 +1,23 @@
 # Config del runtime del agente de Niki.
 #
-# Modelo de pruebas: Llama 3.2 3B ya está instalado, arranca rápido y expone 131K de
-# contexto por Ollama. Es para validar la app y el flujo local sin cargar Devstral.
+# Modelo principal: Codex por OAuth, el mismo que ya hace la compactación y la visión.
+# Llama 3.2 3B servía para validar el flujo, pero con 3B y 4K efectivos en Ollama no
+# entraban ni las herramientas, así que el agente de la app corría sin ninguna. Para tareas
+# de verdad (terminal, archivos, control de la Mac) hace falta un modelo que sepa llamar
+# herramientas en el formato de Hermes.
+#
+# La charla rápida por voz no pasa por acá: la atiende la ruta rápida del backend
+# (niki-voice-runtime, con Groq) y solo escala al agente cuando el turno pide herramientas.
+#
+# Para volver al modelo local de pruebas:
+#   default: llama3.2:3b
+#   provider: custom
+#   base_url: http://127.0.0.1:11434/v1
+#   context_length: 131072
+#   y platform_toolsets.api_server: []  (si no, las herramientas no entran en 4K)
 model:
-  default: llama3.2:3b
-  provider: custom
-  base_url: http://127.0.0.1:11434/v1
-  context_length: 131072
+  default: gpt-5.6-sol
+  provider: openai-codex
 providers: {}
 
 # Recorte medido: con todo por defecto son 30 herramientas y ~21.500 tokens fijos por
@@ -20,11 +31,15 @@ toolsets:
 - file
 - code_execution
 
-# Perfil mínimo para pruebas con Llama 3.2 3B. Ollama lo cargó con 4K efectivos;
-# las herramientas completas por sí solas exceden ese presupuesto. Al volver a un
-# modelo grande, restaurar aquí los toolsets del agente.
+# Herramientas que ve el agente cuando lo llama la app (el API server lee esta clave, no
+# `toolsets`). Con el modelo de pruebas estaba vacía porque no entraban en su contexto;
+# con el modelo principal vuelven las mismas tres de `toolsets`. El control de la Mac
+# llega aparte, por el servidor MCP `niki`, y lo de alto riesgo pide aprobación en la app.
 platform_toolsets:
-  api_server: []
+  api_server:
+  - terminal
+  - file
+  - code_execution
 
 # Dónde trabaja el agente. Sin esto la herramienta terminal arranca en el home del
 # usuario y "leé package.json" contesta que no existe — parada fuera del proyecto.
